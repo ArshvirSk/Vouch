@@ -1,75 +1,193 @@
-# Vouch
+<!-- Banner: add docs/banner.png here -->
 
-Vouch is a decentralized, AI-assisted accountability platform. It provides a core primitive — **commitment → evidence → community verification → reputation** — that powers personal accountability, governance accountability, and public-figure tracking.
+<h1 align="center">Vouch</h1>
 
-## Overview
+<p align="center">Commitment → evidence → jury verdict → reputation. An accountability platform where promises are public, evidence is verifiable and reputation is attested on-chain.</p>
 
-Vouch is a fully-featured platform supporting **personal peer accountability**, **DAO governance tracking**, and **public-figure accountability**:
-- **Commitments**: Users state specific claims, or AI extracts promises automatically from public transcripts.
-- **AI Integration**: Google Gemini evaluates claims for falsifiability, extracts concrete promises from speeches, and detects contradictions in historical statements.
-- **Evidence & Verification**: Evidence is submitted and verified by open, reputation-weighted, sybil-resistant juries (or private friend groups).
-- **On-chain Reputation & Anchoring**: Reputation scores are cryptographically signed (EIP-191) and attested natively on Polygon Amoy. Commitment batches are anchored on-chain using Merkle trees.
+<p align="center">
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-App_Router-000000?logo=nextdotjs&logoColor=white" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi&logoColor=white" />
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" />
+  <img alt="Redis" src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" />
+  <img alt="Solidity" src="https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white" />
+  <img alt="Polygon" src="https://img.shields.io/badge/Polygon-Amoy-8247E5?logo=polygon&logoColor=white" />
+  <img alt="Gemini" src="https://img.shields.io/badge/Gemini-AI-4285F4?logo=google&logoColor=white" />
+  <img alt="Privy" src="https://img.shields.io/badge/Auth-Privy-6C47FF?logoColor=white" />
+</p>
 
-## Tech Stack
+## What is Vouch?
 
-- **Frontend**: Next.js (App Router), Privy (Auth), EAS (Ethereum Attestation Service)
-- **Backend**: FastAPI (Python), SQLAlchemy, asyncpg, APScheduler
-- **Database**: PostgreSQL, Redis
-- **AI**: Google Gemini API
-- **Web3**: Solidity, Hardhat, Polygon Amoy, Web3.py
+Saying you will do something is free; proving it is not. Vouch turns a claim into a tracked commitment with milestones, evidence, a jury vote and a reputation score that follows the person across outcomes. The same primitive is applied three ways: peer accountability between friends, DAO proposal tracking, and public-figure promises extracted from transcripts. Reputation is signed by the backend with EIP-191 and stored by a contract on Polygon Amoy, and commitment batches are anchored with Merkle roots so the published state is verifiable rather than trusted.
 
-## Development
+## Screenshots
 
-The project is split into `frontend`, `backend`, and `contracts` directories.
+Not included. The app needs Postgres, Redis, Privy credentials and a deployed contract before any screen has real data; the stack was not stood up within this audit's time budget, and no mocked screens are substituted.
 
-### Backend
+## Features
+
+### Implemented
+
+| Area | What it does | Where |
+| --- | --- | --- |
+| Commitments | Create, read and list commitments with states and deadlines | `backend/app/routers/commitments.py` |
+| Milestones | Add, delete, submit and verify milestones per commitment | `backend/app/routers/milestones.py` |
+| Evidence | Submit and list evidence attached to a commitment | `backend/app/routers/evidence.py` |
+| Juries | Reputation-weighted jury pool: join and inspect the pool for a commitment | `backend/app/routers/jury_pool.py`, `votes.py` |
+| Verdicts | Verdict history per user and commitment | `backend/app/routers/verdict_history.py` |
+| Reputation | Recomputation job plus per-user reputation records | `backend/app/jobs/reputation_recompute.py`, `models/reputation.py` |
+| Sources | Source documents and public transcripts feeding commitments | `backend/app/routers/sources.py` |
+| DAO tracking | Proposals and conversion of a proposal into a source document | `backend/app/routers/dao.py` |
+| Area / civic view | Activity feed and ward-level views | `backend/app/routers/area.py` |
+| Reports & notifications | Report submission, in-app notifications with read state | `backend/app/routers/reports.py`, `notifications.py` |
+| Deadlines | Background workers for deadline checks and reputation recompute | `backend/app/jobs/` |
+| AI checks | Gemini evaluates falsifiability, extracts promises and flags contradictions (toggleable with `VOUCH_ENABLE_LLM_CHECK`) | `backend/app/services/` |
+| On-chain anchoring | `VouchAnchor` stores commitment-hash Merkle roots; `VouchReputation` stores EIP-191-signed scores with on-chain verification | `contracts/contracts/` |
+| Frontend | Explore, create, commitment detail, profile, my-commitments, my-activity, saved, civic, nearby, vendors, partners, login | `frontend/src/app/` |
+
+### Status / Roadmap
+
+- **Deployment is manual.** Contracts are Hardhat projects targeting Polygon Amoy; the repository ships no deployed addresses, so `REPUTATION_CONTRACT_ADDRESS` must be filled after you deploy.
+- **Product docs are not in the repo.** `docs/` is gitignored upstream, so the PRD/TRD referenced by older documentation will not appear in a clone.
+- The DAO, civic and public-figure modes share the commitment primitive but are less exercised than personal accountability.
+- AI extraction quality is not measured; there is no evaluation set or report committed.
+
+## Architecture
+
+```
+Vouch/
+├─ backend/                     # FastAPI
+│  ├─ app/
+│  │  ├─ main.py                # app + /health
+│  │  ├─ routers/               # commitments, milestones, evidence, jury_pool, votes,
+│  │  │                         # verdict_history, sources, dao, area, reports,
+│  │  │                         # notifications, users, admin, auth
+│  │  ├─ models/                # SQLAlchemy: commitment, milestone, evidence, vote,
+│  │  │                         # reputation, source, dao, report, notification, user
+│  │  ├─ jobs/                  # deadline checker/worker, reputation recompute
+│  │  ├─ services/              # AI checks, signing, anchoring
+│  │  └─ auth.py, config.py, database.py
+│  ├─ alembic/                  # migrations
+│  ├─ tests/                    # pytest suite (milestones, sources, on-chain, audit fixes)
+│  └─ requirements.txt
+├─ frontend/                    # Next.js App Router + Privy
+├─ contracts/                   # Hardhat: VouchAnchor.sol, VouchReputation.sol, tests
+└─ docker-compose.yml           # Postgres 16 + Redis 7
+```
+
+```mermaid
+flowchart LR
+    U[User] --> FE[Next.js + Privy]
+    FE --> API[FastAPI]
+    API --> PG[(Postgres)]
+    API --> RD[(Redis)]
+    API --> AI[Gemini]
+    API -->|Merkle roots + signed reputation| AM[Polygon Amoy contracts]
+    J[Background jobs] --> API
+```
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Frontend | Next.js (App Router), Privy auth, EAS schema reference |
+| Backend | FastAPI, SQLAlchemy, asyncpg, Pydantic, APScheduler |
+| Data | PostgreSQL 16, Redis 7 |
+| AI | Google Gemini |
+| Chain | Solidity 0.8.24, Hardhat, OpenZeppelin, Web3.py, Polygon Amoy |
+
+## Setup
+
+### Prerequisites
+
+- Python 3.11+, Node.js 20+
+- Docker (for Postgres + Redis) or your own instances
+- A Gemini API key, a Privy app, and a wallet funded on Polygon Amoy if you deploy contracts
+
+### Install
+
+```bash
+git clone https://github.com/ArshvirSk/Vouch.git
+cd Vouch
+docker compose up -d           # Postgres + Redis
+```
+
+Backend:
 
 ```bash
 cd backend
 python -m venv venv
-source venv/Scripts/activate # Windows
+source venv/Scripts/activate   # Windows; source venv/bin/activate elsewhere
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+alembic upgrade head
+uvicorn app.main:app --reload  # http://localhost:8000
 ```
 
-Requires a `.env` file with:
-```env
-VOUCH_SECRET_KEY=change_me
-VOUCH_DATABASE_URL=postgresql+asyncpg://...
-VOUCH_GEMINI_API_KEY=your_google_api_key
-VOUCH_ENABLE_LLM_CHECK=true
-PRIVATE_KEY=0x...
-POLYGON_AMOY_RPC_URL=https://rpc-amoy.polygon.technology
-REPUTATION_CONTRACT_ADDRESS=0x...
-```
-
-### Frontend
+Frontend:
 
 ```bash
-cd frontend
+cd ../frontend
 npm install
 npm run dev
 ```
 
-Requires a `.env.local` file with:
-```env
-NEXT_PUBLIC_API_URL=http://localhost:8000
-NEXT_PUBLIC_PRIVY_APP_ID=your_privy_app_id
-NEXT_PUBLIC_VOUCH_SCHEMA_UID=0x...
-```
-
-### Contracts
+Contracts:
 
 ```bash
-cd contracts
+cd ../contracts
 npm install
 npx hardhat test
-```
-To deploy on Polygon Amoy:
-```bash
 npx hardhat run scripts/deploy.cjs --network polygonAmoy
 ```
 
-## Documentation
+### Environment variables
 
-Full product and technical requirements are stored in the `/docs` folder (which is gitignored).
+`backend/.env` (all prefixed `VOUCH_` except the chain keys):
+
+| Variable | Purpose |
+| --- | --- |
+| `VOUCH_SECRET_KEY` | Session/token signing |
+| `VOUCH_DATABASE_URL` | `postgresql+asyncpg://…` |
+| `VOUCH_GEMINI_API_KEY` | AI checks |
+| `VOUCH_ENABLE_LLM_CHECK` | Turn the LLM checks on or off |
+| `PRIVATE_KEY` | Backend signer for reputation attestations and anchoring |
+| `POLYGON_AMOY_RPC_URL` | RPC endpoint |
+| `REPUTATION_CONTRACT_ADDRESS` | Deployed `VouchReputation` address |
+
+`frontend/.env.local`: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_VOUCH_SCHEMA_UID`.
+
+## API
+
+The API is grouped by router: commitments, milestones, evidence, jury pool, votes, verdict history, sources, DAO, area, reports, notifications, users and auth, plus `/health`.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/commitments` | Create a commitment |
+| GET | `/commitments`, `/commitments/{id}` | List and fetch |
+| POST | `/commitments/{id}/evidence` | Submit evidence |
+| GET | `/commitments/{id}/evidence` | Evidence list |
+| POST | `/commitments/{id}/jury-pool` | Join a jury |
+| GET | `/commitments/{id}/jury-pool` | Jury composition |
+| POST/GET | `/commitments/{id}/milestones` | Milestone CRUD and submission |
+| POST | `/dao/proposals`, `GET /dao/proposals` | DAO tracking |
+| GET | `/area/activity`, `/area/wards` | Civic views |
+
+## Testing
+
+```bash
+cd backend
+pytest
+```
+
+`backend/tests/` covers milestones, milestone persistence, sources and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). Neither suite was run during this audit.
+
+## Status
+
+The commitment/evidence/jury/reputation loop is implemented across API, workers and contracts, and the chain side stores both Merkle roots and signed reputation. Real use needs a deployed contract, seeded juries and an evaluation of the AI extraction, none of which are included.
+
+## License
+
+No license file is present in this repository.
+
+---
+
+Built by [Arshvir Singh Kalsi](https://github.com/ArshvirSk)
