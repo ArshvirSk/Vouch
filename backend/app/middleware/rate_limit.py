@@ -34,7 +34,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return "default", self.default_limit
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path == "/health":
+        if request.url.path in ("/health", "/ready"):
             return await call_next(request)
 
         bucket, limit = self._limit_for(request.url.path)

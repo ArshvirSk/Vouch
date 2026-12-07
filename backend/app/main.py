@@ -2,8 +2,10 @@ from contextlib import asynccontextmanager
 import asyncio
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.routers import commitments, evidence, votes, users, admin, notifications, reports, jury_pool, auth, sources, dao, milestones, area, verdict_history, saved, anchor
@@ -13,9 +15,13 @@ from app.tasks.jury_selection import select_public_juries
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.services.notification_delivery import deliver_pending_notifications
-from app.database import AsyncSessionLocal
+from app.database import AsyncSessionLocal, get_db
 from app.config import get_settings
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.observability import (
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +72,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Rate limit first so CORS still decorates 429 responses when CORS is the
-# outermost middleware below.
+# Added first = innermost. Request IDs and security headers wrap every
+# response, including rate-limit rejections.
 app.add_middleware(RateLimitMiddleware)
 
 # CORS — configured per environment, never a hardcoded localhost list.
@@ -80,6 +86,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestContextMiddleware)
 
 # Register routers
 app.include_router(commitments.router)
@@ -103,3 +111,9 @@ app.include_router(anchor.router)
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "0.5.0"}
+
+
+@app.get("/ready")
+async def ready(db: AsyncSession = Depends(get_db)):
+    await db.execute(text("SELECT 1"))
+    return {"status": "ready"}
