@@ -48,37 +48,56 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
     if not settings.resend_api_key and not settings.notification_webhook_url:
         return {"configured": False, "delivered": 0, "failed": 0}
 
-    result = await db.execute(
+    query = (
         select(Notification, User)
         .join(User, User.id == Notification.user_id)
         .where(Notification.delivered_at.is_(None))
         .order_by(Notification.created_at.asc())
         .limit(limit)
     )
+    if not settings.notification_webhook_url:
+        # With email-only delivery, a user without an address has no channel.
+        query = query.where(User.email.is_not(None))
+    result = await db.execute(query)
     rows = result.all()
     delivered = 0
     failed = 0
 
     async with httpx.AsyncClient(timeout=10) as client:
         for notification, user in rows:
-            try:
-                if settings.resend_api_key and user.email:
+            errors: list[str] = []
+            sent = False
+
+            if settings.resend_api_key and user.email:
+                try:
                     await _send_email(client, user.email, notification.message)
-                if settings.notification_webhook_url:
+                    sent = True
+                except Exception as exc:  # noqa: BLE001 - try the next channel
+                    errors.append(f"email: {exc}")
+
+            if settings.notification_webhook_url:
+                try:
                     await _send_webhook(
                         client, user.email or user.handle, notification.message
                     )
+                    sent = True
+                except Exception as exc:  # noqa: BLE001 - keep the outbox moving
+                    errors.append(f"webhook: {exc}")
+
+            if errors:
+                notification.delivery_error = "; ".join(errors)[:500]
+                failed += 1
+                logger.warning(
+                    "Notification %s delivery failed: %s",
+                    notification.id,
+                    notification.delivery_error,
+                )
+            if sent:
                 notification.delivered_at = datetime.now(timezone.utc).replace(
                     tzinfo=None
                 )
                 notification.delivery_error = None
                 delivered += 1
-            except Exception as exc:  # noqa: BLE001 - keep the outbox moving
-                notification.delivery_error = str(exc)[:500]
-                failed += 1
-                logger.warning(
-                    "Notification %s delivery failed: %s", notification.id, exc
-                )
 
     await db.commit()
     return {"configured": True, "delivered": delivered, "failed": failed}
