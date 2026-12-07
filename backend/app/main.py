@@ -14,6 +14,7 @@ from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.database import AsyncSessionLocal
 from app.config import get_settings
+from app.middleware.rate_limit import RateLimitMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,10 @@ app = FastAPI(
     version="0.5.0",
     lifespan=lifespan,
 )
+
+# Rate limit first so CORS still decorates 429 responses when CORS is the
+# outermost middleware below.
+app.add_middleware(RateLimitMiddleware)
 
 # CORS — configured per environment, never a hardcoded localhost list.
 _settings = get_settings()

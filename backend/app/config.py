@@ -7,6 +7,11 @@ class Settings(BaseSettings):
     environment: str = "development"
     # Comma-separated browser origins allowed by CORS
     cors_origins: str = "http://localhost:3000"
+    # Best-effort per-IP rate limiting (single process; use Redis for a
+    # multi-instance deployment).
+    rate_limit_per_minute: int = 120
+    auth_rate_limit_per_minute: int = 10
+
     # Local end-to-end escape hatch. Only honoured when environment is
     # "development"; lets tests authenticate with X-Dev-User instead of a
     # real Privy token. Never enable this in production.
