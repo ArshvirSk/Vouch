@@ -85,6 +85,7 @@ export interface User {
 export interface Commitment {
   id: string;
   author_id: string;
+  accountable_id?: string | null;
   title: string;
   description: string | null;
   measurable_condition: string;

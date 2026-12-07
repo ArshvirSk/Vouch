@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.database import get_db
 from app.auth import get_current_user
 from app.models.user import User
@@ -35,6 +36,7 @@ def commitment_to_response(commitment: Commitment) -> CommitmentResponse:
     return CommitmentResponse(
         id=commitment.id,
         author_id=commitment.author_id,
+        accountable_id=commitment.accountable_id,
         title=commitment.title,
         description=commitment.description,
         measurable_condition=commitment.measurable_condition,
@@ -111,21 +113,45 @@ async def create_commitment(
                 )
             juror_users.append(juror)
 
+    # Who owns this promise? Personal/vendor commitments belong to their
+    # author. A civic promise is logged by a resident but belongs to the
+    # public figure; link it when official_name matches a Vouch handle.
+    accountable_id = current_user.id
+    if req.category == "civic":
+        accountable_id = None
+        if req.official_name:
+            subject_result = await db.execute(
+                select(User).where(
+                    func.lower(User.handle) == req.official_name.strip().lower()
+                )
+            )
+            subject = subject_result.scalar_one_or_none()
+            if subject:
+                accountable_id = subject.id
+
     # Compute content hash — TRD §3
     content_hash = compute_content_hash(
         req.title, req.description, req.measurable_condition, req.deadline
     )
 
+    # Public commitments always need a jury pool. Civic promises default to
+    # the configured open-jury size so they can actually be seated.
+    is_public = req.is_public or req.category == "civic"
+    pool_size = req.jury_pool_size
+    if is_public and pool_size is None:
+        pool_size = get_settings().public_jury_pool_size
+
     # Create commitment
     commitment = Commitment(
         author_id=current_user.id,
+        accountable_id=accountable_id,
         title=req.title,
         description=req.description,
         measurable_condition=req.measurable_condition,
         deadline=req.deadline.replace(tzinfo=None),
         content_hash=content_hash,
-        is_public=req.is_public or req.category == "civic",
-        jury_pool_size=req.jury_pool_size if req.is_public else None,
+        is_public=is_public,
+        jury_pool_size=pool_size,
         category=CommitmentCategory(req.category),
         official_name=req.official_name,
         official_role=req.official_role,

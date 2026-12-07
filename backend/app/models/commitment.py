@@ -52,6 +52,7 @@ class Commitment(Base):
     __tablename__ = "commitments"
     __table_args__ = (
         Index("ix_commitments_author_status", "author_id", "status"),
+        Index("ix_commitments_accountable", "accountable_id"),
         Index("ix_commitments_deadline", "deadline"),
     )
 
@@ -62,6 +63,13 @@ class Commitment(Base):
     )
     author_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id"), nullable=False
+    )
+    # The party who owns the promise. For personal/vendor commitments this
+    # defaults to the author; for civic promises the author is the resident
+    # who logged it, while the accountable party is the public figure.
+    # Reputation accrues to this user, never to the submitter.
+    accountable_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -97,7 +105,12 @@ class Commitment(Base):
     source_citation: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Relationships
-    author = relationship("User", back_populates="commitments", lazy="selectin")
+    author = relationship(
+        "User", back_populates="commitments", foreign_keys=[author_id], lazy="selectin"
+    )
+    accountable = relationship(
+        "User", foreign_keys=[accountable_id], lazy="selectin"
+    )
     jurors = relationship("CommitmentJuror", back_populates="commitment", lazy="selectin")
     evidence = relationship("Evidence", back_populates="commitment", lazy="selectin")
     votes = relationship("Vote", back_populates="commitment", lazy="selectin")

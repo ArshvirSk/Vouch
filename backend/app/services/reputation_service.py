@@ -13,7 +13,7 @@ Algorithm (PRD §9):
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import select, func, case
+from sqlalchemy import select, func, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
@@ -56,7 +56,7 @@ async def recompute_reputation(db: AsyncSession, user_id: uuid.UUID) -> float:
             func.count(case((Commitment.status == CommitmentStatus.MET, 1))).label("met"),
             func.count().label("total"),
         )
-        .where(Commitment.author_id == user_id)
+        .where(or_(Commitment.author_id == user_id, Commitment.accountable_id == user_id))
         .where(Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]))
     )
     row = commitment_result.one_or_none()

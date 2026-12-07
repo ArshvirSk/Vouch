@@ -41,5 +41,10 @@ class User(Base):
     ward: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     # Relationships
-    commitments = relationship("Commitment", back_populates="author", lazy="selectin")
+    commitments = relationship(
+        "Commitment",
+        back_populates="author",
+        foreign_keys="Commitment.author_id",
+        lazy="selectin",
+    )
     reputation_events = relationship("ReputationEvent", back_populates="user", lazy="selectin")

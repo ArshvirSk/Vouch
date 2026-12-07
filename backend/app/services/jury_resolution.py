@@ -12,7 +12,12 @@ from collections import Counter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.commitment import Commitment, CommitmentStatus, CommitmentJuror
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentStatus,
+    CommitmentJuror,
+)
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
 from app.services.verdict_history import record_snapshot
@@ -84,30 +89,37 @@ async def resolve_commitment(
 
     # Create reputation events — TRD §4.4
     if verdict in (CommitmentStatus.MET, CommitmentStatus.BROKEN):
-        # Author reputation
-        author_delta = AUTHOR_MET_DELTA if verdict == CommitmentStatus.MET else AUTHOR_BROKEN_DELTA
-        author_reason = (
-            ReputationReason.COMMITMENT_KEPT
-            if verdict == CommitmentStatus.MET
-            else ReputationReason.COMMITMENT_BROKEN
-        )
-        db.add(ReputationEvent(
-            user_id=commitment.author_id,
-            delta=author_delta,
-            reason=author_reason,
-            commitment_id=commitment_id,
-        ))
-        
-        # Streak logic
-        from app.models.user import User
-        author = await db.get(User, commitment.author_id)
-        if author:
-            if verdict == CommitmentStatus.MET:
-                author.current_streak += 1
-                if author.current_streak > author.longest_streak:
-                    author.longest_streak = author.current_streak
-            else:
-                author.current_streak = 0
+        # Reputation belongs to the accountable party. Personal/vendor
+        # commitments default to the author; civic promises only accrue to a
+        # linked public figure (never to the resident who submitted them).
+        accountable_id = commitment.accountable_id
+        if accountable_id is None and commitment.category != CommitmentCategory.CIVIC:
+            accountable_id = commitment.author_id
+
+        if accountable_id is not None:
+            author_delta = AUTHOR_MET_DELTA if verdict == CommitmentStatus.MET else AUTHOR_BROKEN_DELTA
+            author_reason = (
+                ReputationReason.COMMITMENT_KEPT
+                if verdict == CommitmentStatus.MET
+                else ReputationReason.COMMITMENT_BROKEN
+            )
+            db.add(ReputationEvent(
+                user_id=accountable_id,
+                delta=author_delta,
+                reason=author_reason,
+                commitment_id=commitment_id,
+            ))
+
+            # Streak logic
+            from app.models.user import User
+            author = await db.get(User, accountable_id)
+            if author:
+                if verdict == CommitmentStatus.MET:
+                    author.current_streak += 1
+                    if author.current_streak > author.longest_streak:
+                        author.longest_streak = author.current_streak
+                else:
+                    author.current_streak = 0
 
         # Juror reputation — accurate if vote matches verdict, inaccurate otherwise
         # Abstaining jurors get no reputation event (auto-abstain decision)
@@ -126,12 +138,13 @@ async def resolve_commitment(
                 commitment_id=commitment_id,
             ))
 
-        # Notify author
+        # Notify the party whose promise was judged (submitter as fallback)
         from app.models.notification import Notification, NotificationType
+        notify_user_id = accountable_id or commitment.author_id
         db.add(Notification(
-            user_id=commitment.author_id,
+            user_id=notify_user_id,
             type=NotificationType.RESOLUTION,
-            message=f"Your commitment '{commitment.title}' was resolved as {verdict.value} by the jury."
+            message=f"Commitment '{commitment.title}' was resolved as {verdict.value} by the jury."
         ))
 
     await db.commit()

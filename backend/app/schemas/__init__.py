@@ -88,6 +88,7 @@ class CommitmentCreate(BaseModel):
 class CommitmentResponse(BaseModel):
     id: uuid.UUID
     author_id: uuid.UUID
+    accountable_id: uuid.UUID | None = None
     title: str
     description: str | None
     measurable_condition: str

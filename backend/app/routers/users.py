@@ -6,7 +6,7 @@ GET /users/{handle}/reputation-history — reputation events list
 
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -53,7 +53,7 @@ async def get_user_profile(
     commitments_total = await db.execute(
         select(func.count())
         .select_from(Commitment)
-        .where(Commitment.author_id == user.id)
+        .where(or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id))
         .where(Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]))
     )
     total = commitments_total.scalar() or 0
@@ -61,7 +61,10 @@ async def get_user_profile(
     commitments_met = await db.execute(
         select(func.count())
         .select_from(Commitment)
-        .where(Commitment.author_id == user.id, Commitment.status == CommitmentStatus.MET)
+        .where(
+            or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id),
+            Commitment.status == CommitmentStatus.MET,
+        )
     )
     met = commitments_met.scalar() or 0
 
@@ -106,7 +109,7 @@ async def get_user_profile(
     # everything they've put on the record
     promises_tracked_result = await db.execute(
         select(func.count()).select_from(Commitment).where(
-            Commitment.author_id == user.id
+            or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id)
         )
     )
     promises_tracked = promises_tracked_result.scalar() or 0
@@ -176,7 +179,7 @@ async def get_user_commitments(
     from app.schemas import CommitmentResponse
     commits_result = await db.execute(
         select(Commitment)
-        .where(Commitment.author_id == user.id)
+        .where(or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id))
         .order_by(Commitment.created_at.desc())
     )
     commits = commits_result.scalars().all()
