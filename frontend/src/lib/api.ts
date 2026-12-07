@@ -125,6 +125,8 @@ export async function createCommitment(
     ward?: string;
     source_type?: "crowd" | "sourced";
     source_citation?: string;
+    is_public?: boolean;
+    jury_pool_size?: number;
   },
   token: string
 ) {

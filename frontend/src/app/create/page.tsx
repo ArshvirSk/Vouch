@@ -11,7 +11,14 @@ import { useAuth } from "@/lib/auth-context";
 import { createCommitment, searchUsers } from "@/lib/api";
 import { AlertTriangle, X, ArrowLeft, ArrowRight } from "lucide-react";
 
-type Step = "title" | "condition" | "deadline" | "jurors" | "review";
+type Step =
+  | "title"
+  | "condition"
+  | "deadline"
+  | "jurors"
+  | "details"
+  | "official"
+  | "review";
 
 export default function CreateCommitmentPage() {
   return (
@@ -36,7 +43,14 @@ function CreateCommitmentInner() {
   const [description, setDescription] = useState("");
   const [condition, setCondition] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [jurorHandles, setJurorHandles] = useState<string[]>([""]);
+  const [jurorHandles, setJurorHandles] = useState<string[]>(
+    category === "civic" ? [] : category === "vendor" ? [""] : ["", ""]
+  );
+  const [officialName, setOfficialName] = useState("");
+  const [officialRole, setOfficialRole] = useState("");
+  const [ward, setWard] = useState("");
+  const [sourceType, setSourceType] = useState<"crowd" | "sourced">("crowd");
+  const [sourceCitation, setSourceCitation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -81,23 +95,58 @@ function CreateCommitmentInner() {
     condition.length < 30 &&
     !/\d/.test(condition);
 
-  const steps: { key: Step; label: string }[] = [
-    { key: "title", label: "What" },
-    { key: "condition", label: "How to verify" },
-    { key: "deadline", label: "When" },
-    { key: "jurors", label: "Who judges" },
-    { key: "review", label: "Review" },
-  ];
+  const steps: { key: Step; label: string }[] = (() => {
+    const base: { key: Step; label: string }[] = [
+      { key: "title", label: "What" },
+      { key: "condition", label: "How to verify" },
+      { key: "deadline", label: "When" },
+    ];
+    if (category === "civic") {
+      return [
+        ...base,
+        { key: "official", label: "Who promised" },
+        { key: "review", label: "Review" },
+      ];
+    }
+    if (category === "vendor") {
+      return [
+        ...base,
+        { key: "details", label: "Job details" },
+        { key: "jurors", label: "Who judges" },
+        { key: "review", label: "Review" },
+      ];
+    }
+    return [
+      ...base,
+      { key: "jurors", label: "Who judges" },
+      { key: "review", label: "Review" },
+    ];
+  })();
 
   const currentIdx = steps.findIndex((s) => s.key === step);
 
   const canNext = () => {
     switch (step) {
-      case "title": return title.trim().length > 0;
-      case "condition": return condition.trim().length >= 10;
-      case "deadline": return deadline.length > 0;
-      case "jurors": return jurorHandles.filter((h) => h.trim()).length >= 2;
-      default: return true;
+      case "title":
+        return title.trim().length > 0;
+      case "condition":
+        return condition.trim().length >= 10;
+      case "deadline":
+        return deadline.length > 0;
+      case "jurors": {
+        const count = jurorHandles.filter((h) => h.trim()).length;
+        return category === "vendor"
+          ? count >= 1 && count <= 2
+          : count >= 2 && count <= 5;
+      }
+      case "details":
+        return officialName.trim().length > 0;
+      case "official":
+        if (!officialName.trim() || !ward.trim()) return false;
+        if (sourceType === "sourced" && !sourceCitation.trim()) return false;
+        return true;
+      default:
+        return true;
     }
   };
 
@@ -109,14 +158,35 @@ function CreateCommitmentInner() {
     setLoading(true);
     setError(null);
     try {
+      const handles = jurorHandles.filter((h) => h.trim());
       const result = await createCommitment(
         {
           title,
           description: description || undefined,
           measurable_condition: condition,
           deadline: new Date(deadline).toISOString(),
-          juror_handles: jurorHandles.filter((h) => h.trim()),
+          // Civic promises are judged by an open ward pool, not named jurors.
+          juror_handles: category === "civic" ? [] : handles,
           category,
+          ...(category === "civic"
+            ? {
+                official_name: officialName.trim(),
+                official_role: officialRole.trim() || undefined,
+                ward: ward.trim(),
+                source_type: sourceType,
+                source_citation:
+                  sourceType === "sourced" ? sourceCitation.trim() : undefined,
+                is_public: true,
+                jury_pool_size: 5,
+              }
+            : {}),
+          ...(category === "vendor"
+            ? {
+                official_name: officialName.trim(),
+                official_role: officialRole.trim() || undefined,
+                ward: ward.trim() || undefined,
+              }
+            : {}),
         },
         user.token
       );
@@ -257,6 +327,110 @@ function CreateCommitmentInner() {
         </div>
       )}
 
+      {/* Step: Civic official / source */}
+      {step === "official" && (
+        <div className="animate-in">
+          <h2 style={{ fontSize: "var(--font-title)", fontWeight: 600, marginBottom: "8px" }}>
+            Who made this promise?
+          </h2>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "24px" }}>
+            A civic promise belongs to the public figure, not to the resident
+            who logs it. Use their exact Vouch handle to link their reputation.
+          </p>
+          <input
+            className="input"
+            placeholder="Official's Vouch handle (e.g. milind_deora) or full name"
+            value={officialName}
+            onChange={(e) => setOfficialName(e.target.value)}
+            autoFocus
+          />
+          <input
+            className="input"
+            placeholder="Role (e.g. Corporator, MLA, Ward officer)"
+            value={officialRole}
+            onChange={(e) => setOfficialRole(e.target.value)}
+            style={{ marginTop: "12px" }}
+          />
+          <input
+            className="input"
+            placeholder="Ward or constituency (required)"
+            value={ward}
+            onChange={(e) => setWard(e.target.value)}
+            style={{ marginTop: "12px" }}
+          />
+
+          <div
+            style={{
+              fontSize: "var(--font-caption)",
+              color: "var(--text-secondary)",
+              margin: "20px 0 8px",
+              textTransform: "uppercase",
+              letterSpacing: "0.5px",
+            }}
+          >
+            How did it reach Vouch?
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              className={`pill ${sourceType === "crowd" ? "active" : ""}`}
+              onClick={() => setSourceType("crowd")}
+            >
+              Crowd-submitted
+            </button>
+            <button
+              type="button"
+              className={`pill ${sourceType === "sourced" ? "active" : ""}`}
+              onClick={() => setSourceType("sourced")}
+            >
+              Sourced
+            </button>
+          </div>
+          {sourceType === "sourced" && (
+            <input
+              className="input"
+              placeholder="Link or citation for the source (required)"
+              value={sourceCitation}
+              onChange={(e) => setSourceCitation(e.target.value)}
+              style={{ marginTop: "12px" }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Step: Vendor job details */}
+      {step === "details" && (
+        <div className="animate-in">
+          <h2 style={{ fontSize: "var(--font-title)", fontWeight: 600, marginBottom: "8px" }}>
+            Who is doing the work?
+          </h2>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "24px" }}>
+            Name the business or contractor this commitment belongs to.
+          </p>
+          <input
+            className="input"
+            placeholder="Business or contractor name"
+            value={officialName}
+            onChange={(e) => setOfficialName(e.target.value)}
+            autoFocus
+          />
+          <input
+            className="input"
+            placeholder="Role (e.g. contractor, interior designer)"
+            value={officialRole}
+            onChange={(e) => setOfficialRole(e.target.value)}
+            style={{ marginTop: "12px" }}
+          />
+          <input
+            className="input"
+            placeholder="Locality or ward (optional)"
+            value={ward}
+            onChange={(e) => setWard(e.target.value)}
+            style={{ marginTop: "12px" }}
+          />
+        </div>
+      )}
+
       {/* Step: Jurors */}
       {step === "jurors" && (
         <div className="animate-in">
@@ -275,7 +449,9 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            Pick 2–5 people to verify your commitment.
+            {category === "vendor"
+              ? "Add the customer, plus optionally one corroborating juror."
+              : "Pick 2–5 people to verify your commitment."}
           </p>
           {jurorHandles.map((handle, i) => (
             <div
@@ -367,7 +543,7 @@ function CreateCommitmentInner() {
                   </div>
                 )}
               </div>
-              {jurorHandles.length > 2 && (
+              {jurorHandles.length > (category === "vendor" ? 1 : 2) && (
                 <button
                   onClick={() =>
                     setJurorHandles(jurorHandles.filter((_, idx) => idx !== i))
@@ -388,7 +564,7 @@ function CreateCommitmentInner() {
               )}
             </div>
           ))}
-          {jurorHandles.length < 5 && (
+          {jurorHandles.length < (category === "vendor" ? 2 : 5) && (
             <button
               className="btn btn-outline"
               onClick={() => setJurorHandles([...jurorHandles, ""])}
@@ -477,6 +653,51 @@ function CreateCommitmentInner() {
               {new Date(deadline).toLocaleString()}
             </div>
 
+            {category !== "personal" && (
+              <>
+                <div
+                  style={{
+                    fontSize: "var(--font-caption)",
+                    color: "var(--text-secondary)",
+                    marginBottom: "4px",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.5px",
+                  }}
+                >
+                  {category === "civic" ? "Accountable party" : "Business"}
+                </div>
+                <div style={{ marginBottom: "4px" }}>
+                  {officialName}
+                  {officialRole ? ` · ${officialRole}` : ""}
+                </div>
+                {ward && (
+                  <div
+                    style={{
+                      fontSize: "var(--font-caption)",
+                      color: "var(--text-secondary)",
+                      marginBottom: "12px",
+                    }}
+                  >
+                    {ward}
+                  </div>
+                )}
+                {category === "civic" && (
+                  <div
+                    style={{
+                      fontSize: "var(--font-caption)",
+                      color: "var(--text-secondary)",
+                      marginBottom: "16px",
+                    }}
+                  >
+                    Source: {sourceType === "sourced" ? "Sourced" : "Crowd-submitted"}
+                    {sourceType === "sourced" && sourceCitation
+                      ? ` — ${sourceCitation}`
+                      : ""}
+                  </div>
+                )}
+              </>
+            )}
+
             <div
               style={{
                 fontSize: "var(--font-caption)",
@@ -488,20 +709,31 @@ function CreateCommitmentInner() {
             >
               Jury
             </div>
-            <div className="avatar-stack">
-              {jurorHandles
-                .filter((h) => h.trim())
-                .map((h, i) => (
-                  <div
-                    key={i}
-                    className="avatar"
-                    title={h}
-                    style={{ width: "32px", height: "32px" }}
-                  >
-                    {h.slice(0, 2).toUpperCase()}
-                  </div>
-                ))}
-            </div>
+            {category === "civic" ? (
+              <div
+                style={{
+                  color: "var(--text-secondary)",
+                  fontSize: "var(--font-caption)",
+                }}
+              >
+                Open ward jury — default pool of 5 residents.
+              </div>
+            ) : (
+              <div className="avatar-stack">
+                {jurorHandles
+                  .filter((h) => h.trim())
+                  .map((h, i) => (
+                    <div
+                      key={i}
+                      className="avatar"
+                      title={h}
+                      style={{ width: "32px", height: "32px" }}
+                    >
+                      {h.slice(0, 2).toUpperCase()}
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
 
           {error && (
