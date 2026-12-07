@@ -1,28 +1,111 @@
 """Deadline worker — Phase 5.
 
 Background scheduler that runs every 5 minutes to:
-1. Expire commitments past their deadline with no evidence.
-2. Transition evidence_submitted commitments past deadline to in_verification.
-3. Send reminder notifications to jurors.
-4. Auto-resolve in_verification commitments whose 72h vote window has
-   closed (the resolution step from deadline_checker.check_deadlines —
-   without this on the scheduler, in_verification rows pile up forever).
+1. Transition commitments past their deadline realistically.
+2. Send reminder notifications to jurors.
+3. Auto-resolve in_verification commitments whose 72h vote window has
+   closed (without this on the scheduler, in_verification rows pile up).
+
+Accountability rules:
+- A private commitment with no evidence expires and its owner loses
+  reputation. Silence must cost something.
+- A public/civic promise never silently expires: it moves to a jury, which
+  decides whether the absence of evidence means the promise was broken.
 """
 
 import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
-from app.models.commitment import Commitment, CommitmentStatus, CommitmentJuror
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentJuror,
+    CommitmentStatus,
+)
 from app.models.notification import Notification, NotificationType
+from app.models.reputation import ReputationEvent, ReputationReason
+from app.models.user import User
 from app.services.jury_resolution import resolve_commitment
 from app.services.verdict_history import record_snapshot
 
 logger = logging.getLogger(__name__)
+
+EXPIRED_DELTA = -5.0
+
+
+def _accountable_user_id(commitment: Commitment):
+    """The user whose reputation should move for this commitment."""
+    if commitment.accountable_id is not None:
+        return commitment.accountable_id
+    if commitment.category != CommitmentCategory.CIVIC:
+        return commitment.author_id
+    return None
+
+
+async def _open_voting(db, commitment: Commitment, *, label: str) -> None:
+    """Move a commitment into the voting window and notify its jurors."""
+    commitment.status = CommitmentStatus.IN_VERIFICATION
+    await record_snapshot(
+        db, commitment.id, event_label=label, event_type="status", juror_count=0
+    )
+
+    jurors_result = await db.execute(
+        select(CommitmentJuror).where(CommitmentJuror.commitment_id == commitment.id)
+    )
+    for juror in jurors_result.scalars().all():
+        db.add(Notification(
+            user_id=juror.juror_id,
+            type=NotificationType.VOTE_REMINDER,
+            message=(
+                f"Voting is now open for '{commitment.title}'. "
+                "Please review the evidence and cast your vote."
+            ),
+        ))
+
+
+async def _expire_commitment(db, commitment: Commitment, now: datetime) -> None:
+    """Expire a private commitment and apply the reputation penalty."""
+    commitment.status = CommitmentStatus.EXPIRED
+    commitment.resolved_at = now
+
+    target_id = _accountable_user_id(commitment)
+    if target_id is not None:
+        db.add(ReputationEvent(
+            user_id=target_id,
+            delta=EXPIRED_DELTA,
+            reason=ReputationReason.COMMITMENT_EXPIRED,
+            commitment_id=commitment.id,
+        ))
+        owner = await db.get(User, target_id)
+        if owner:
+            owner.current_streak = 0
+
+        if target_id != commitment.author_id:
+            db.add(Notification(
+                user_id=target_id,
+                type=NotificationType.RESOLUTION,
+                message=(
+                    f"Commitment '{commitment.title}' expired without evidence, "
+                    "and your reputation was adjusted."
+                ),
+            ))
+
+    db.add(Notification(
+        user_id=commitment.author_id,
+        type=NotificationType.RESOLUTION,
+        message=(
+            f"Your commitment '{commitment.title}' has expired — "
+            "no evidence was submitted before the deadline."
+        ),
+    ))
+    await record_snapshot(
+        db, commitment.id, event_label="Expired without evidence", event_type="status"
+    )
+    logger.info("Commitment %s expired (no evidence)", commitment.id)
 
 
 async def process_deadlines():
@@ -32,63 +115,43 @@ async def process_deadlines():
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         logger.info("Deadline worker running at %s", now.isoformat())
 
-        # 1. Find OPEN commitments past deadline → EXPIRED (no evidence submitted)
-        expired_result = await db.execute(
+        changed = 0
+
+        # 1. OPEN commitments past deadline
+        open_past = await db.execute(
             select(Commitment).where(
                 Commitment.status == CommitmentStatus.OPEN,
                 Commitment.deadline < now,
             )
         )
-        expired_commitments = list(expired_result.scalars().all())
+        for commitment in open_past.scalars().all():
+            if commitment.is_public:
+                # A public promise is judged, never quietly dropped.
+                await _open_voting(
+                    db, commitment, label="Voting opened (deadline passed)"
+                )
+                logger.info(
+                    "Public commitment %s moved to verification at deadline", commitment.id
+                )
+            else:
+                await _expire_commitment(db, commitment, now)
+            changed += 1
 
-        for c in expired_commitments:
-            c.status = CommitmentStatus.EXPIRED
-            c.resolved_at = now
-            logger.info("Commitment %s expired (no evidence)", c.id)
-
-            # Notify author
-            db.add(Notification(
-                user_id=c.author_id,
-                type=NotificationType.RESOLUTION,
-                message=f"Your commitment '{c.title}' has expired — no evidence was submitted before the deadline.",
-            ))
-
-        # 2. Find EVIDENCE_SUBMITTED commitments past deadline → IN_VERIFICATION
+        # 2. EVIDENCE_SUBMITTED commitments past deadline → IN_VERIFICATION
         verification_result = await db.execute(
             select(Commitment).where(
                 Commitment.status == CommitmentStatus.EVIDENCE_SUBMITTED,
                 Commitment.deadline < now,
             )
         )
-        verification_commitments = list(verification_result.scalars().all())
+        for commitment in verification_result.scalars().all():
+            await _open_voting(db, commitment, label="Voting opened")
+            logger.info("Commitment %s moved to in_verification", commitment.id)
+            changed += 1
 
-        for c in verification_commitments:
-            c.status = CommitmentStatus.IN_VERIFICATION
-            logger.info("Commitment %s moved to in_verification", c.id)
-            # Stage 2: "Voting opened" marker for the verdict-over-time chart
-            await record_snapshot(
-                db, c.id, event_label="Voting opened", event_type="status", juror_count=0
-            )
-
-            # Notify all jurors that voting is open
-            jurors_result = await db.execute(
-                select(CommitmentJuror).where(CommitmentJuror.commitment_id == c.id)
-            )
-            jurors = list(jurors_result.scalars().all())
-            for juror in jurors:
-                db.add(Notification(
-                    user_id=juror.juror_id,
-                    type=NotificationType.VOTE_REMINDER,
-                    message=f"Voting is now open for '{c.title}'. Please review the evidence and cast your vote.",
-                ))
-
-        if expired_commitments or verification_commitments:
+        if changed:
             await db.commit()
-            logger.info(
-                "Processed %d expired, %d moved to verification",
-                len(expired_commitments),
-                len(verification_commitments),
-            )
+            logger.info("Processed %d deadline transitions", changed)
         else:
             logger.debug("No commitments to process")
 
@@ -102,12 +165,12 @@ async def process_deadlines():
             )
         )
         resolved = 0
-        for c in vote_window_expired.scalars().all():
+        for commitment in vote_window_expired.scalars().all():
             try:
-                await resolve_commitment(db, c.id)
+                await resolve_commitment(db, commitment.id)
                 await record_snapshot(
-                    db, c.id,
-                    event_label=f"Auto-resolved after vote window ({c.status.value})",
+                    db, commitment.id,
+                    event_label=f"Auto-resolved after vote window ({commitment.status.value})",
                     event_type="status",
                 )
                 resolved += 1

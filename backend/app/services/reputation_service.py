@@ -57,7 +57,11 @@ async def recompute_reputation(db: AsyncSession, user_id: uuid.UUID) -> float:
             func.count().label("total"),
         )
         .where(or_(Commitment.author_id == user_id, Commitment.accountable_id == user_id))
-        .where(Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]))
+        .where(Commitment.status.in_([
+            CommitmentStatus.MET,
+            CommitmentStatus.BROKEN,
+            CommitmentStatus.EXPIRED,
+        ]))
     )
     row = commitment_result.one_or_none()
 

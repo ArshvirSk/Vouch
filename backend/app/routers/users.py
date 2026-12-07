@@ -54,7 +54,11 @@ async def get_user_profile(
         select(func.count())
         .select_from(Commitment)
         .where(or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id))
-        .where(Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]))
+        .where(Commitment.status.in_([
+            CommitmentStatus.MET,
+            CommitmentStatus.BROKEN,
+            CommitmentStatus.EXPIRED,
+        ]))
     )
     total = commitments_total.scalar() or 0
 

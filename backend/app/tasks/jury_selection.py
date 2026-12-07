@@ -30,7 +30,14 @@ async def select_public_juries():
             Commitment.jury_pool_size.isnot(None),
             Commitment.jury_pool_size > 0,
             Commitment.deadline <= func.now(),
-            Commitment.status.in_([CommitmentStatus.OPEN, CommitmentStatus.EVIDENCE_SUBMITTED]),
+            # IN_VERIFICATION is included because the deadline worker now
+            # opens voting for public promises that have no evidence, before
+            # a jury has been drawn.
+            Commitment.status.in_([
+                CommitmentStatus.OPEN,
+                CommitmentStatus.EVIDENCE_SUBMITTED,
+                CommitmentStatus.IN_VERIFICATION,
+            ]),
         )
 
         result = await db.execute(stmt)

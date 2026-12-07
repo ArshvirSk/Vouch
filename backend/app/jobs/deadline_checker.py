@@ -14,9 +14,13 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.commitment import Commitment, CommitmentStatus
+from app.models.commitment import Commitment, CommitmentCategory, CommitmentStatus
+from app.models.reputation import ReputationEvent, ReputationReason
+from app.models.user import User
 from app.config import get_settings
 from app.services.jury_resolution import resolve_commitment
+
+EXPIRED_DELTA = -5.0
 
 
 async def check_deadlines(db: AsyncSession) -> dict:
@@ -44,10 +48,27 @@ async def check_deadlines(db: AsyncSession) -> dict:
         )
     )
     for commitment in past_deadline.scalars().all():
-        # If no evidence was submitted, mark as expired instead
+        # No evidence: a private promise expires and costs reputation, while
+        # a public promise goes to a jury instead of disappearing.
         if commitment.status == CommitmentStatus.OPEN and not commitment.evidence:
-            commitment.status = CommitmentStatus.EXPIRED
-            commitment.resolved_at = now
+            if commitment.is_public:
+                commitment.status = CommitmentStatus.IN_VERIFICATION
+            else:
+                commitment.status = CommitmentStatus.EXPIRED
+                commitment.resolved_at = now
+                target_id = commitment.accountable_id
+                if target_id is None and commitment.category != CommitmentCategory.CIVIC:
+                    target_id = commitment.author_id
+                if target_id is not None:
+                    db.add(ReputationEvent(
+                        user_id=target_id,
+                        delta=EXPIRED_DELTA,
+                        reason=ReputationReason.COMMITMENT_EXPIRED,
+                        commitment_id=commitment.id,
+                    ))
+                    owner = await db.get(User, target_id)
+                    if owner:
+                        owner.current_streak = 0
         else:
             commitment.status = CommitmentStatus.IN_VERIFICATION
         results["transitioned_to_verification"] += 1

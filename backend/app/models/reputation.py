@@ -10,6 +10,7 @@ class ReputationReason(str, enum.Enum):
     """reputation_reason enum — TRD §3."""
     COMMITMENT_KEPT = "commitment_kept"
     COMMITMENT_BROKEN = "commitment_broken"
+    COMMITMENT_EXPIRED = "commitment_expired"
     JURY_ACCURATE = "jury_accurate"
     JURY_INACCURATE = "jury_inaccurate"
 
