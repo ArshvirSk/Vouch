@@ -56,8 +56,9 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
         .limit(limit)
     )
     if not settings.notification_webhook_url:
-        # With email-only delivery, a user without an address has no channel.
-        query = query.where(User.email.is_not(None))
+        # With email-only delivery, a user without a usable address has no
+        # channel. Treat blank addresses as missing, not deliverable.
+        query = query.where(User.email.is_not(None), User.email != "")
     result = await db.execute(query)
     rows = result.all()
     delivered = 0

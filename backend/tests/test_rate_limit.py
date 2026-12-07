@@ -34,6 +34,7 @@ def test_default_bucket_blocks_after_limit():
     blocked = client.get("/things")
     assert blocked.status_code == 429
     assert blocked.headers["retry-after"]
+    assert blocked.headers["x-ratelimit-limit"] == "2"
 
 
 def test_sensitive_bucket_has_its_own_limit():
