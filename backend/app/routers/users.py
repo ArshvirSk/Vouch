@@ -200,6 +200,86 @@ async def get_reputation_history(
     )
 
 
+@router.get("/{handle}/activity", response_model=dict)
+async def get_user_activity(
+    handle: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """A user's public activity: resolved votes, evidence, reputation events.
+
+    Only votes on resolved commitments are exposed so an in-progress jury is
+    not influenced by seeing how others voted.
+    """
+    result = await db.execute(select(User).where(User.handle == handle))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    votes_result = await db.execute(
+        select(Vote, Commitment)
+        .join(Commitment, Commitment.id == Vote.commitment_id)
+        .where(
+            Vote.juror_id == user.id,
+            Commitment.status.in_([
+                CommitmentStatus.MET,
+                CommitmentStatus.BROKEN,
+                CommitmentStatus.DISPUTED,
+            ]),
+        )
+        .order_by(Vote.voted_at.desc())
+        .limit(50)
+    )
+    votes = [
+        {
+            "id": str(v.id),
+            "commitment_id": str(v.commitment_id),
+            "commitment_title": c.title,
+            "vote": v.vote.value,
+            "reason": v.reason,
+            "voted_at": v.voted_at.isoformat(),
+        }
+        for v, c in votes_result.all()
+    ]
+
+    evidence_result = await db.execute(
+        select(Evidence, Commitment)
+        .join(Commitment, Commitment.id == Evidence.commitment_id)
+        .where(Evidence.submitter_id == user.id)
+        .order_by(Evidence.submitted_at.desc())
+        .limit(50)
+    )
+    evidence = [
+        {
+            "id": str(e.id),
+            "commitment_id": str(e.commitment_id),
+            "commitment_title": c.title,
+            "type": e.type.value,
+            "content": e.content,
+            "submitted_at": e.submitted_at.isoformat(),
+        }
+        for e, c in evidence_result.all()
+    ]
+
+    events_result = await db.execute(
+        select(ReputationEvent)
+        .where(ReputationEvent.user_id == user.id)
+        .order_by(ReputationEvent.created_at.desc())
+        .limit(50)
+    )
+    reputation = [
+        {
+            "id": str(e.id),
+            "delta": float(e.delta),
+            "reason": e.reason.value,
+            "commitment_id": str(e.commitment_id) if e.commitment_id else None,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in events_result.scalars().all()
+    ]
+
+    return {"votes": votes, "evidence": evidence, "reputation": reputation}
+
+
 @router.get("/{handle}/commitments", response_model=list[dict])
 async def get_user_commitments(
     handle: str,

@@ -147,6 +147,8 @@ export async function listCommitments(params?: {
   status?: string;
   category?: string;
   ward?: string;
+  q?: string;
+  public_only?: boolean;
   limit?: number;
 }) {
   const searchParams = new URLSearchParams();
@@ -154,6 +156,8 @@ export async function listCommitments(params?: {
   if (params?.status) searchParams.set("status", params.status);
   if (params?.category) searchParams.set("category", params.category);
   if (params?.ward) searchParams.set("ward", params.ward);
+  if (params?.q) searchParams.set("q", params.q);
+  if (params?.public_only) searchParams.set("public", "true");
   if (params?.limit) searchParams.set("limit", String(params.limit));
   const query = searchParams.toString();
   return apiFetch<{ commitments: Commitment[]; total: number }>(
@@ -217,6 +221,41 @@ export async function getVotes(commitmentId: string) {
 }
 
 // ─── Users ────────────────────────────────────────
+export interface ActivityVote {
+  id: string;
+  commitment_id: string;
+  commitment_title: string;
+  vote: string;
+  reason: string | null;
+  voted_at: string;
+}
+
+export interface ActivityEvidence {
+  id: string;
+  commitment_id: string;
+  commitment_title: string;
+  type: string;
+  content: string;
+  submitted_at: string;
+}
+
+export interface ActivityReputation {
+  id: string;
+  delta: number;
+  reason: string;
+  commitment_id: string | null;
+  created_at: string;
+}
+
+export interface UserActivity {
+  votes: ActivityVote[];
+  evidence: ActivityEvidence[];
+  reputation: ActivityReputation[];
+}
+
+export async function getUserActivity(handle: string) {
+  return apiFetch<UserActivity>(`/users/${encodeURIComponent(handle)}/activity`);
+}
 
 export interface UserProfile {
   user: {

@@ -1,32 +1,65 @@
 "use client";
 
 /**
- * Explore Page — Public commitments feed.
+ * Explore Page — Public commitments feed with server-side search.
  * Uses the project's vanilla CSS design system.
  */
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { listCommitments, type Commitment } from "@/lib/api";
 import { CommitmentCard } from "@/components/CommitmentCard";
-import { Globe, TrendingUp, Users } from "lucide-react";
+import { Globe, TrendingUp, Users, Search } from "lucide-react";
 
 export default function ExplorePage() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="container"
+          style={{ paddingTop: "60px", textAlign: "center", color: "var(--text-secondary)" }}
+        >
+          Loading public commitments...
+        </div>
+      }
+    >
+      <ExploreContent />
+    </Suspense>
+  );
+}
+
+function ExploreContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q")?.trim() ?? "";
+
+  const [searchInput, setSearchInput] = useState(q);
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setSearchInput(q);
+    let cancelled = false;
+
     async function load() {
+      setLoading(true);
       try {
-        const data = await listCommitments();
-        setCommitments(data.commitments.filter((c) => c.is_public));
+        const data = await listCommitments({
+          q: q || undefined,
+          public_only: true,
+        });
+        if (!cancelled) setCommitments(data.commitments);
       } catch {
-        setCommitments([]);
+        if (!cancelled) setCommitments([]);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     load();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [q]);
 
   return (
     <div className="container" style={{ paddingTop: "24px", paddingBottom: "40px" }}>
@@ -54,6 +87,39 @@ export default function ExplorePage() {
           Hold public figures and organizations accountable. Join jury pools and
           help verify high-stakes commitments.
         </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = searchInput.trim();
+            router.push(next ? `/explore?q=${encodeURIComponent(next)}` : "/explore");
+          }}
+          style={{ display: "flex", gap: "8px", marginTop: "16px", maxWidth: "520px" }}
+        >
+          <div style={{ position: "relative", flex: 1 }}>
+            <Search
+              size={16}
+              style={{
+                position: "absolute",
+                left: "12px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "var(--text-secondary)",
+              }}
+            />
+            <input
+              className="input"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by promise, official, ward..."
+              aria-label="Search public pledges"
+              style={{ width: "100%", paddingLeft: "34px" }}
+            />
+          </div>
+          <button className="btn btn-primary" type="submit">
+            Search
+          </button>
+        </form>
       </div>
 
       {/* Stats bar */}
@@ -72,6 +138,7 @@ export default function ExplorePage() {
           <TrendingUp size={16} style={{ color: "var(--accent-primary)" }} />
           <span style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
             {commitments.length} public pledge{commitments.length !== 1 ? "s" : ""}
+            {q ? ` matching “${q}”` : ""}
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -110,9 +177,13 @@ export default function ExplorePage() {
         >
           <Globe size={48} style={{ marginBottom: "16px", opacity: 0.4 }} />
           <p style={{ fontSize: "var(--font-subtitle)", marginBottom: "8px", color: "var(--text-primary)" }}>
-            No public commitments yet
+            {q ? `No public pledges match “${q}”` : "No public commitments yet"}
           </p>
-          <p style={{ margin: 0 }}>Public pledges from verified figures will appear here.</p>
+          <p style={{ margin: 0 }}>
+            {q
+              ? "Try a different name, ward, or phrase."
+              : "Public pledges from verified figures will appear here."}
+          </p>
         </div>
       ) : (
         commitments.map((c) => <CommitmentCard key={c.id} commitment={c} />)

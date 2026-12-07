@@ -9,7 +9,7 @@ import hashlib
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -213,6 +213,8 @@ async def list_commitments(
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     category: str | None = Query(None, description="Filter by category: personal|civic|vendor"),
     ward: str | None = Query(None, description="Filter civic commitments by ward/constituency"),
+    q: str | None = Query(None, description="Search title, description, condition, official or ward"),
+    public_only: bool = Query(False, alias="public", description="Only public commitments"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -230,6 +232,21 @@ async def list_commitments(
     if ward:
         query = query.where(Commitment.category == CommitmentCategory.CIVIC)
         query = query.where(Commitment.ward == ward)
+
+    if public_only:
+        query = query.where(Commitment.is_public.is_(True))
+
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.where(
+            or_(
+                Commitment.title.ilike(pattern),
+                Commitment.description.ilike(pattern),
+                Commitment.measurable_condition.ilike(pattern),
+                Commitment.official_name.ilike(pattern),
+                Commitment.ward.ilike(pattern),
+            )
+        )
 
     if author:
         # Look up author by handle
