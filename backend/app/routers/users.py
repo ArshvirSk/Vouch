@@ -5,7 +5,7 @@ GET /users/{handle}/reputation-history — reputation events list
 """
 
 import uuid
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -169,6 +169,8 @@ async def get_user_profile(
 @router.get("/{handle}/reputation-history", response_model=ReputationHistoryResponse)
 async def get_reputation_history(
     handle: str,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     """Reputation event history for a user."""
@@ -181,6 +183,8 @@ async def get_reputation_history(
         select(ReputationEvent)
         .where(ReputationEvent.user_id == user.id)
         .order_by(ReputationEvent.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     events = list(events_result.scalars().all())
 
@@ -283,6 +287,8 @@ async def get_user_activity(
 @router.get("/{handle}/commitments", response_model=list[dict])
 async def get_user_commitments(
     handle: str,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     """Get all commitments authored by a user."""
@@ -298,6 +304,8 @@ async def get_user_commitments(
         select(Commitment)
         .where(or_(Commitment.author_id == user.id, Commitment.accountable_id == user.id))
         .order_by(Commitment.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     commits = commits_result.scalars().all()
     

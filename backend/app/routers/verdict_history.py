@@ -5,7 +5,7 @@ the "Public Verdict Over Time" chart.
 """
 
 import uuid
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/commitments", tags=["verdict-history"])
 @router.get("/{commitment_id}/verdict-history")
 async def get_verdict_history(
     commitment_id: uuid.UUID,
+    limit: int = Query(200, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
 ):
     """Tally snapshots over time — public endpoint."""
@@ -30,6 +31,7 @@ async def get_verdict_history(
         select(VerdictHistory)
         .where(VerdictHistory.commitment_id == commitment_id)
         .order_by(VerdictHistory.created_at.asc(), VerdictHistory.id.asc())
+        .limit(limit)
     )
     rows = list(result.scalars().all())
 
