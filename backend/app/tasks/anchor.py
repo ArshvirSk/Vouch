@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 from web3 import Web3
 
 from app.database import AsyncSessionLocal
+from app.models.anchor import AnchorBatch
 from app.models.commitment import Commitment
 from app.services.web3 import web3_service
 
@@ -40,6 +41,38 @@ def _build_merkle_root(leaves: list[str]) -> str:
             for i in range(0, len(level), 2)
         ]
     return level[0].hex()
+
+
+def build_merkle_proof(leaves: list[str], index: int) -> list[dict]:
+    """Return inclusion proof steps for the leaf at ``index``.
+
+    Each step is {"position": "left"|"right", "hash": <sibling hex>}.
+    Uses the same keccak pairing and last-leaf padding as the root builder.
+    """
+    if not leaves:
+        raise ValueError("Cannot build a proof with no leaves")
+    if index < 0 or index >= len(leaves):
+        raise IndexError("Leaf index out of range")
+
+    level = [bytes.fromhex(leaf) for leaf in leaves]
+    idx = index
+    proof: list[dict] = []
+
+    while len(level) > 1:
+        if len(level) % 2 == 1:
+            level.append(level[-1])
+        sibling = idx ^ 1
+        proof.append({
+            "position": "left" if sibling < idx else "right",
+            "hash": level[sibling].hex(),
+        })
+        level = [
+            Web3.keccak(level[i] + level[i + 1])
+            for i in range(0, len(level), 2)
+        ]
+        idx //= 2
+
+    return proof
 
 
 def _append_anchor_log(commitments: list[Commitment], batch_root: str, tx_hash: str) -> None:
@@ -135,8 +168,18 @@ async def anchor_pending_commitments():
             await db.execute(update_stmt)
             await db.commit()
 
-            # Persist the batch leaves alongside the root + tx hash so that
-            # Merkle inclusion proofs can be reconstructed later.
+            # Durable proof source: one row per anchored batch.
+            db.add(AnchorBatch(
+                root=batch_root,
+                tx_hash=tx_hash,
+                leaves=[
+                    {"commitment_id": str(c.id), "content_hash": c.content_hash}
+                    for c in commitments
+                ],
+            ))
+            await db.commit()
+
+            # Keep the legacy JSON log as a human-readable backup.
             _append_anchor_log(commitments, batch_root, tx_hash)
 
             logger.info(f"Successfully anchored {len(commitments)} commitments in tx {tx_hash}")

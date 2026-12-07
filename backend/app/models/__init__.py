@@ -7,6 +7,7 @@ from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.notification import Notification, NotificationType
 from app.models.report import Report
 from app.models.saved import SavedCommitment
+from app.models.anchor import AnchorBatch
 from app.models.dao import DaoProposal, DaoProposalStatus
 from app.models.source import (
     SourceDocument,
@@ -34,6 +35,7 @@ __all__ = [
     "NotificationType",
     "Report",
     "SavedCommitment",
+    "AnchorBatch",
     "SourceDocument",
     "SourceType",
     "SourceStatus",
