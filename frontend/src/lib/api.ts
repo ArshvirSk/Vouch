@@ -302,6 +302,56 @@ export async function resolveReport(
   });
 }
 
+// ─── DAO proposals ────────────────────────────────
+
+export interface DaoProposal {
+  id: string;
+  dao_name: string;
+  external_id: string;
+  title: string;
+  description: string | null;
+  url: string | null;
+  proposer: string | null;
+  status: string;
+  source_document_id: string | null;
+  created_at: string;
+}
+
+export interface DaoProposalList {
+  proposals: DaoProposal[];
+  total: number;
+}
+
+export async function listDaoProposals(status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<DaoProposalList>(`/dao/proposals${qs}`);
+}
+
+export async function importDaoProposal(
+  data: {
+    dao_name: string;
+    external_id: string;
+    title: string;
+    description?: string;
+    url?: string;
+    proposer?: string;
+  },
+  token: string
+) {
+  return apiFetch<DaoProposal>("/dao/proposals", {
+    method: "POST",
+    body: data,
+    token,
+  });
+}
+
+export async function daoProposalToSource(proposalId: string, token: string) {
+  return apiFetch<SourceDocument>(`/dao/proposals/${proposalId}/to-source`, {
+    method: "POST",
+    token,
+  });
+}
+
 // ─── Milestones ───────────────────────────────────
 
 export interface Milestone {

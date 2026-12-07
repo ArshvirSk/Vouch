@@ -24,6 +24,7 @@ import {
   ChevronRight,
   Star,
   ShieldCheck,
+  Vote,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { NotificationBell } from "./NotificationBell";
@@ -39,6 +40,7 @@ const NAV_SECONDARY = [
   { href: "/my-commitments", label: "My Commitments", icon: CheckCircle },
   { href: "/my-activity", label: "My Activity", icon: BarChart3 },
   { href: "/saved", label: "Saved", icon: Bookmark },
+  { href: "/dao", label: "DAO", icon: Vote },
   { href: "/moderation", label: "Moderation", icon: ShieldCheck },
 ];
 
