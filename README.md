@@ -149,12 +149,13 @@ npx hardhat run scripts/deploy.cjs --network polygonAmoy
 
 ```bash
 POSTGRES_PASSWORD='change-me' \
+VOUCH_SECRET_KEY='replace-with-a-long-random-value' \
 NEXT_PUBLIC_API_URL='https://api.example.com' \
 VOUCH_CORS_ORIGINS='https://app.example.com' \
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-The API container runs `alembic upgrade head` before starting. Set Privy, Gemini, Resend and chain keys through the environment (see `backend/.env.example`); do not bake secrets into the images.
+The API container runs `alembic upgrade head` before starting. Set Privy, Gemini, Resend and chain keys through the environment (see `backend/.env.example`); do not bake secrets into the images. Resend requires a verified sender domain in production, not the onboarding address.
 
 ### Environment variables
 
@@ -207,7 +208,7 @@ cd backend
 pytest
 ```
 
-`backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions runs the backend suite and the frontend production build on every push and pull request.
+`backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions applies migrations to a clean Postgres database, runs the backend suite, builds the frontend and runs the Hardhat tests on every push and pull request.
 
 ### Local end-to-end
 
