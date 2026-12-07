@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vouch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: vouch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vouch -d vouch"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./backend
+    environment:
+      VOUCH_ENVIRONMENT: production
+      VOUCH_DATABASE_URL: postgresql+asyncpg://vouch:${POSTGRES_PASSWORD}@postgres:5432/vouch
+      VOUCH_DATABASE_URL_SYNC: postgresql://vouch:${POSTGRES_PASSWORD}@postgres:5432/vouch
+      VOUCH_REDIS_URL: redis://redis:6379/0
+      VOUCH_CORS_ORIGINS: ${VOUCH_CORS_ORIGINS:-http://localhost:3000}
+      VOUCH_PRIVY_APP_ID: ${VOUCH_PRIVY_APP_ID:-}
+      VOUCH_MODERATOR_HANDLES: ${VOUCH_MODERATOR_HANDLES:-}
+      VOUCH_RESEND_API_KEY: ${VOUCH_RESEND_API_KEY:-}
+      VOUCH_NOTIFICATION_FROM_EMAIL: ${VOUCH_NOTIFICATION_FROM_EMAIL:-}
+      VOUCH_NOTIFICATION_WEBHOOK_URL: ${VOUCH_NOTIFICATION_WEBHOOK_URL:-}
+      PRIVATE_KEY: ${PRIVATE_KEY:-}
+      ANCHOR_CONTRACT_ADDRESS: ${ANCHOR_CONTRACT_ADDRESS:-}
+      REPUTATION_CONTRACT_ADDRESS: ${REPUTATION_CONTRACT_ADDRESS:-}
+      POLYGON_RPC_URL: ${POLYGON_RPC_URL:-}
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_PRIVY_APP_ID: ${NEXT_PUBLIC_PRIVY_APP_ID:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
