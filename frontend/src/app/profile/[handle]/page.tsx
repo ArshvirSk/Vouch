@@ -32,9 +32,11 @@ export default function ProfilePage({
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [activeTab, setActiveTab] = useState<"commitments" | "history" | "juror">("commitments");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     async function load() {
+      setLoadError(false);
       try {
         const [profileData, historyData, commitmentsData] = await Promise.all([
           getUserProfile(handle),
@@ -45,10 +47,11 @@ export default function ProfilePage({
         setEvents(historyData.events);
         setCommitments(commitmentsData);
       } catch {
-        // Demo data
-        setProfile(getDemoProfile(handle));
-        setEvents(getDemoEvents());
+        // Never fabricate a reputation profile.
+        setProfile(null);
+        setEvents([]);
         setCommitments([]);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -134,7 +137,18 @@ export default function ProfilePage({
     );
   }
 
-  if (!profile) return null;
+  if (!profile) {
+    return (
+      <div
+        className="container"
+        style={{ paddingTop: "60px", textAlign: "center", color: "var(--text-secondary)" }}
+      >
+        {loadError
+          ? "Could not load this profile. The API is unreachable."
+          : "Profile not found"}
+      </div>
+    );
+  }
 
   const commitmentEvents = events.filter(
     (e) => e.reason === "commitment_kept" || e.reason === "commitment_broken"
@@ -448,38 +462,3 @@ export default function ProfilePage({
   );
 }
 
-function getDemoProfile(handle: string): UserProfile {
-  return {
-    user: {
-      id: "demo",
-      handle,
-      reputation_score: 72.5,
-      current_streak: 2,
-      created_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    stats: {
-      commitments_total: 8,
-      commitments_met: 6,
-      completion_rate: 75.0,
-      jury_accuracy: 85.7,
-      total_votes_cast: 14,
-      partner_count: 5,
-      evidence_submitted: 9,
-      commitments_authored: 8,
-    },
-  };
-}
-
-function getDemoEvents(): ReputationEvent[] {
-  const now = Date.now();
-  return [
-    { id: "1", user_id: "demo", delta: 5.0, reason: "commitment_kept", commitment_id: "c1", created_at: new Date(now - 1 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "2", user_id: "demo", delta: 2.0, reason: "jury_accurate", commitment_id: "c2", created_at: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "3", user_id: "demo", delta: -5.0, reason: "commitment_broken", commitment_id: "c3", created_at: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "4", user_id: "demo", delta: 5.0, reason: "commitment_kept", commitment_id: "c4", created_at: new Date(now - 8 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "5", user_id: "demo", delta: -2.0, reason: "jury_inaccurate", commitment_id: "c5", created_at: new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "6", user_id: "demo", delta: 5.0, reason: "commitment_kept", commitment_id: "c6", created_at: new Date(now - 12 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "7", user_id: "demo", delta: 2.0, reason: "jury_accurate", commitment_id: "c7", created_at: new Date(now - 15 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: "8", user_id: "demo", delta: 5.0, reason: "commitment_kept", commitment_id: "c8", created_at: new Date(now - 20 * 24 * 60 * 60 * 1000).toISOString() },
-  ];
-}

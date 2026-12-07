@@ -24,6 +24,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { getUserProfile, getAreaActivity } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { VouchMap } from "@/components/VouchMap";
 import {
   PILOT_WARDS,
@@ -36,6 +37,7 @@ import { LocateFixed } from "lucide-react";
 const REFRESH_MS = 60_000;
 
 export function HomeRightRail() {
+  const { user } = useAuth();
   const { area, deviceLocation, setWard, requestLocation, geoStatus, ready: areaReady } = useSelectedArea();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [stats, setStats] = useState({
@@ -225,17 +227,19 @@ export function HomeRightRail() {
           <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 700, margin: 0 }}>
             Your Impact
           </h3>
-          <Link
-            href="/profile/me"
-            style={{
-              color: "var(--accent-primary)",
-              textDecoration: "none",
-              fontSize: "var(--font-caption)",
-              fontWeight: 600,
-            }}
-          >
-            View profile →
-          </Link>
+          {user && (
+            <Link
+              href={`/profile/${user.handle}`}
+              style={{
+                color: "var(--accent-primary)",
+                textDecoration: "none",
+                fontSize: "var(--font-caption)",
+                fontWeight: 600,
+              }}
+            >
+              View profile →
+            </Link>
+          )}
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>

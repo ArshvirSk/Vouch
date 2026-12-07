@@ -9,7 +9,7 @@
  * (Accountable Party · location), quoted commitment text, status pill
  * (orange OPEN / amber IN VERIFICATION / blue-gray AWAITING EVIDENCE,
  * existing verdict colors for resolved), deadline countdown, time progress
- * bar, and metadata row (evidence / jurors / rating).
+ * bar, and metadata row (evidence / jurors).
  *
  * Juror count intentionally shows the real (potentially large) open-jury
  * size for civic commitments — do not collapse to the old fixed 2-juror
@@ -19,21 +19,7 @@
 import Link from "next/link";
 import type { Commitment } from "@/lib/api";
 import { formatRelativeTime, calcTimeProgress, getStatusLabel } from "@/lib/utils";
-import { Paperclip, Users, Star, Landmark, Briefcase } from "lucide-react";
-
-/** Deterministic placeholder thumbnail per commitment (no asset uploads yet). */
-function thumbnailFor(c: Commitment): string {
-  if (c.category === "vendor") {
-    // Kitchen/interior work
-    return "https://images.unsplash.com/photo-1556911220-bff31c812dba?w=400&h=400&fit=crop";
-  }
-  if (c.category === "civic") {
-    // Road/infrastructure construction
-    return "https://images.unsplash.com/photo-1503708928676-1cb796a0891e?w=400&h=400&fit=crop";
-  }
-  // Personal — study/desk
-  return "https://images.unsplash.com/photo-1488190211105-8b0e65b80b4e?w=400&h=400&fit=crop";
-}
+import { Paperclip, Users, Landmark, Briefcase } from "lucide-react";
 
 /** Status pill colors — resolved states use existing verdict tokens. */
 function statusPillClass(status: string): string {
@@ -66,10 +52,6 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
         ? `@${commitment.author.handle}`
         : "Personal commitment";
 
-  // Rating: not yet a backend field — derived placeholder from reputation
-  // (flagged for stage 4 backend work)
-  const rating = (3.2 + ((commitment.evidence_count % 9) * 0.2)).toFixed(1);
-
   return (
     <Link href={`/commitment/${commitment.id}`} style={{ textDecoration: "none", display: "block" }}>
       <div
@@ -81,19 +63,25 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
           marginBottom: "14px",
         }}
       >
-        {/* Left thumbnail */}
-        <img
-          src={thumbnailFor(commitment)}
-          alt=""
+        {/* Left tile — neutral category marker, not fabricated imagery. */}
+        <div
+          aria-hidden
           style={{
             width: "128px",
             height: "128px",
             borderRadius: "12px",
-            objectFit: "cover",
             flexShrink: 0,
-            backgroundColor: "var(--bg-surface-raised)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background:
+              "linear-gradient(135deg, var(--bg-surface-raised), var(--bg-surface))",
+            border: "1px solid var(--border-subtle)",
+            color: "var(--accent-primary)",
           }}
-        />
+        >
+          <TypeIcon size={34} />
+        </div>
 
         {/* Body */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -206,10 +194,7 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
               <Paperclip size={13} /> {commitment.evidence_count} pieces of evidence
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-              <Users size={13} /> {commitment.juror_count || commitment.vote_count || 0} jurors
-            </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-              <Star size={13} color="var(--accent-primary)" /> {rating} rating
+              <Users size={13} /> {commitment.juror_count || 0} jurors
             </span>
           </div>
         </div>

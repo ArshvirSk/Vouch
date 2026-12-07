@@ -9,7 +9,6 @@
 import { useState, useEffect } from "react";
 import { type Commitment } from "@/lib/api";
 import { CommitmentFeedCard } from "@/components/CommitmentFeedCard";
-import { getDemoCommitments } from "@/components/CommitmentListPage";
 import { HeroBanner } from "@/components/HeroBanner";
 import { HomeRightRail } from "@/components/HomeRightRail";
 import { LocationPrompt } from "@/components/LocationPrompt";
@@ -32,10 +31,12 @@ export default function HomePage() {
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [activeFilter, setActiveFilter] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     async function load() {
       setLoading(true);
+      setLoadError(false);
       try {
         const { listCommitments } = await import("@/lib/api");
 
@@ -55,17 +56,9 @@ export default function HomePage() {
         }
         setCommitments(filtered);
       } catch {
-        // API unavailable → demo data, filtered to match the active tab
-        const demo = getDemoCommitments();
-        let filtered = demo;
-        if (activeFilter === "resolved") {
-          filtered = demo.filter((c) => ["met", "broken", "disputed"].includes(c.status));
-        } else if (["civic", "vendor"].includes(activeFilter)) {
-          filtered = demo.filter((c) => c.category === activeFilter);
-        } else if (activeFilter !== "all") {
-          filtered = demo.filter((c) => c.status === activeFilter);
-        }
-        setCommitments(filtered);
+        // Never substitute fabricated commitments for a trust feed.
+        setCommitments([]);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -168,6 +161,21 @@ export default function HomePage() {
         {loading ? (
           <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-secondary)" }}>
             Loading commitments...
+          </div>
+        ) : loadError ? (
+          <div
+            style={{
+              textAlign: "center",
+              padding: "60px 20px",
+              color: "var(--text-secondary)",
+              border: "1px dashed var(--border-subtle)",
+              borderRadius: "12px",
+            }}
+          >
+            <p style={{ color: "var(--text-primary)", fontWeight: 600, marginBottom: "4px" }}>
+              Could not load the feed
+            </p>
+            <p style={{ margin: 0 }}>The API is unreachable. No demo commitments are shown.</p>
           </div>
         ) : commitments.length === 0 ? (
           <div

@@ -28,6 +28,7 @@ export default function CommitmentDetailPage({
   const [commitment, setCommitment] = useState<Commitment | null>(null);
   const [evidenceList, setEvidenceList] = useState<Evidence[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showEvidenceForm, setShowEvidenceForm] = useState(false);
   const [evidenceContent, setEvidenceContent] = useState("");
   const [evidenceType, setEvidenceType] = useState("text");
@@ -74,7 +75,8 @@ export default function CommitmentDetailPage({
           } catch { /* Votes not critical */ }
         }
       } catch {
-        setCommitment(getDemoCommitment(id));
+        setCommitment(null);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -149,7 +151,9 @@ export default function CommitmentDetailPage({
           color: "var(--text-secondary)",
         }}
       >
-        Commitment not found
+        {loadError
+          ? "Could not load this commitment. The API is unreachable."
+          : "Commitment not found"}
       </div>
     );
   }
@@ -391,11 +395,10 @@ export default function CommitmentDetailPage({
         <div className="card" style={{ marginBottom: "20px" }}>
           {/* AI summary card */}
           <div className="ai-summary" style={{ marginBottom: "20px" }}>
-            <span className="ai-summary-label">AI Summary</span>
+            <span className="ai-summary-label">Before you vote</span>
             <p style={{ color: "var(--text-secondary)", fontSize: "var(--font-body)" }}>
-              Evidence has been submitted for this commitment. Review the evidence
-              below and cast your vote on whether the commitment was met, broken,
-              or if you'd like to abstain.
+              Review the evidence below, then vote on whether the commitment was
+              met, broken, or abstain. No automated summary has been generated.
             </p>
           </div>
 
@@ -622,28 +625,3 @@ export default function CommitmentDetailPage({
   );
 }
 
-function getDemoCommitment(id: string): Commitment {
-  return {
-    id,
-    category: "personal",
-    author_id: "demo-user",
-    title: "Complete 90 LeetCode problems",
-    description: "Solve 3 problems per day for 30 days",
-    measurable_condition:
-      "Solve exactly 90 LeetCode problems by the deadline, tracked via LeetCode profile screenshot",
-    deadline: new Date(
-      Date.now() + 15 * 24 * 60 * 60 * 1000
-    ).toISOString(),
-    status: "evidence_submitted",
-    content_hash: "demo",
-    created_at: new Date(
-      Date.now() - 5 * 24 * 60 * 60 * 1000
-    ).toISOString(),
-    resolved_at: null,
-    onchain_tx_hash: null,
-    is_public: false,
-    jury_pool_size: null,
-    juror_count: 3,
-    evidence_count: 2,
-  };
-}
