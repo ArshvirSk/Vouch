@@ -11,7 +11,7 @@ or a simple scheduler.
 """
 
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.commitment import Commitment, CommitmentCategory, CommitmentStatus
@@ -80,7 +80,12 @@ async def check_deadlines(db: AsyncSession) -> dict:
     vote_window_expired = await db.execute(
         select(Commitment).where(
             Commitment.status == CommitmentStatus.IN_VERIFICATION,
-            Commitment.deadline + vote_window <= now,
+            or_(
+                (Commitment.voting_ends_at.isnot(None))
+                & (Commitment.voting_ends_at <= now),
+                (Commitment.voting_ends_at.is_(None))
+                & (Commitment.deadline + vote_window <= now),
+            ),
         )
     )
     for commitment in vote_window_expired.scalars().all():

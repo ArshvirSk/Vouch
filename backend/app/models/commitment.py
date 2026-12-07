@@ -87,6 +87,11 @@ class Commitment(Base):
         server_default=text("now()"),
     )
     resolved_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Set when an appeal re-opens voting. Normal votes end at deadline +
+    # vote_window; an appeal gets a fresh window without changing the
+    # content-hashed original deadline.
+    voting_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    appeal_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     onchain_tx_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     is_public: Mapped[bool] = mapped_column(default=False, server_default="false")
     jury_pool_size: Mapped[int | None] = mapped_column(nullable=True)

@@ -16,7 +16,7 @@ Accountability rules:
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, or_
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
@@ -161,7 +161,13 @@ async def process_deadlines():
         vote_window_expired = await db.execute(
             select(Commitment).where(
                 Commitment.status == CommitmentStatus.IN_VERIFICATION,
-                Commitment.deadline + vote_window <= now,
+                or_(
+                    # Appeal re-hearings use their own explicit end time.
+                    (Commitment.voting_ends_at.isnot(None))
+                    & (Commitment.voting_ends_at <= now),
+                    (Commitment.voting_ends_at.is_(None))
+                    & (Commitment.deadline + vote_window <= now),
+                ),
             )
         )
         resolved = 0

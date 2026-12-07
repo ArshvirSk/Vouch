@@ -21,6 +21,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { Commitment, Evidence, Vote, VerdictHistoryData } from "@/lib/api";
 import { getVerdictHistory } from "@/lib/api";
 import { CivicDetailHeader } from "./CivicDetailHeader";
+import { AppealBox } from "@/components/AppealBox";
 import { VerdictOverview } from "./VerdictCharts";
 
 export interface CivicCounts {
@@ -99,6 +100,8 @@ export function CivicDetailPage({
         </Link>
 
         <CivicDetailHeader commitment={commitment} evidenceList={evidenceList} />
+
+        <AppealBox commitment={commitment} />
 
         {/* ── Tab row ────────────────────────────────────────────── */}
         <div

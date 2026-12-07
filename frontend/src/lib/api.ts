@@ -95,6 +95,8 @@ export interface Commitment {
   content_hash: string;
   created_at: string;
   resolved_at: string | null;
+  voting_ends_at?: string | null;
+  appeal_count?: number;
   onchain_tx_hash: string | null;
   is_public: boolean;
   jury_pool_size: number | null;
@@ -140,6 +142,18 @@ export async function createCommitment(
 
 export async function getCommitment(id: string) {
   return apiFetch<Commitment>(`/commitments/${id}`);
+}
+
+export async function appealCommitment(
+  id: string,
+  reason: string,
+  token: string
+) {
+  return apiFetch<Commitment>(`/commitments/${id}/appeal`, {
+    method: "POST",
+    body: { reason },
+    token,
+  });
 }
 
 export async function listCommitments(params?: {

@@ -7,9 +7,10 @@ GET  /commitments          — list/filter
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func, or_
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func, or_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -56,6 +57,8 @@ def commitment_to_response(commitment: Commitment, *, author: User | None = None
         content_hash=commitment.content_hash,
         created_at=commitment.created_at,
         resolved_at=commitment.resolved_at,
+        voting_ends_at=commitment.voting_ends_at,
+        appeal_count=commitment.appeal_count,
         is_public=commitment.is_public,
         jury_pool_size=commitment.jury_pool_size,
         author=UserPublic.model_validate(resolved_author) if resolved_author else None,
@@ -192,6 +195,81 @@ async def create_commitment(
     await db.refresh(commitment)
 
     return commitment_to_response(commitment, author=current_user)
+
+
+class AppealRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+@router.post("/{commitment_id}/appeal", response_model=CommitmentResponse)
+async def appeal_commitment(
+    commitment_id: uuid.UUID,
+    req: AppealRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Re-open a disputed verdict for one fresh jury vote.
+
+    Limited to DISPUTED outcomes: they carry no reputation event, so a
+    re-hearing cannot double-count reputation. The original deadline (and
+    therefore the content hash) is left untouched.
+    """
+    commitment = await db.get(Commitment, commitment_id)
+    if not commitment:
+        raise HTTPException(status_code=404, detail="Commitment not found")
+
+    if current_user.id not in (commitment.author_id, commitment.accountable_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the author or accountable party can appeal this verdict",
+        )
+    if commitment.status != CommitmentStatus.DISPUTED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only a disputed verdict can be appealed",
+        )
+    if commitment.appeal_count >= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This verdict has already been appealed once",
+        )
+
+    juror_ids = list((await db.execute(
+        select(CommitmentJuror.juror_id).where(
+            CommitmentJuror.commitment_id == commitment.id
+        )
+    )).scalars().all())
+    if not juror_ids:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="There are no seated jurors to hear an appeal",
+        )
+
+    # Clear the old ballots so the seated jurors can vote again.
+    await db.execute(delete(Vote).where(Vote.commitment_id == commitment.id))
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    commitment.status = CommitmentStatus.IN_VERIFICATION
+    commitment.resolved_at = None
+    commitment.voting_ends_at = now + timedelta(hours=get_settings().vote_window_hours)
+    commitment.appeal_count += 1
+
+    from app.models.notification import Notification, NotificationType
+    for juror_id in juror_ids:
+        db.add(Notification(
+            user_id=juror_id,
+            type=NotificationType.VOTE_OPEN,
+            message=(
+                f"A disputed verdict on '{commitment.title}' was appealed. "
+                "Re-vote within the new 72-hour window."
+            ),
+        ))
+
+    await db.commit()
+
+    response = commitment_to_response(commitment)
+    response.vote_count = 0
+    return response
 
 
 @router.get("/{commitment_id}", response_model=CommitmentResponse)

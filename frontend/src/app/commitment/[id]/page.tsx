@@ -16,6 +16,7 @@ import { VoteButtons } from "@/components/VoteButtons";
 import { castVote } from "@/lib/api";
 import { CivicDetailPage } from "@/components/civic/CivicDetailPage";
 import { SaveButton } from "@/components/SaveButton";
+import { AppealBox } from "@/components/AppealBox";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
@@ -321,6 +322,8 @@ export default function CommitmentDetailPage({
             ` · Resolved ${formatDate(commitment.resolved_at)}`}
         </div>
       </div>
+
+      <AppealBox commitment={commitment} onAppealed={(c) => setCommitment(c)} />
 
       {/* Jury Pool section — for public commitments */}
       {commitment.is_public && juryPool && !isResolved && (

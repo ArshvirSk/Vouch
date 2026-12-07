@@ -98,6 +98,8 @@ class CommitmentResponse(BaseModel):
     content_hash: str
     created_at: datetime
     resolved_at: datetime | None
+    voting_ends_at: datetime | None = None
+    appeal_count: int = 0
     is_public: bool = False
     jury_pool_size: int | None = None
     author: UserPublic | None = None
