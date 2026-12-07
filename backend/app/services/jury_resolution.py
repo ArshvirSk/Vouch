@@ -20,6 +20,7 @@ from app.models.commitment import (
 )
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
+from app.services.bridging import build_histories, count_winning_clusters
 from app.services.verdict_history import record_snapshot
 
 
@@ -76,6 +77,41 @@ async def resolve_commitment(
         # Tie → disputed (escalate to author + all jurors for discussion)
         verdict = CommitmentStatus.DISPUTED
 
+    # Bridging check: a majority must not come from a single known bloc.
+    # A one-juror vendor jury is inherently decisive; everything else needs
+    # support from at least two voting clusters (fresh jurors count as
+    # independent clusters until they build a shared history).
+    bridging_note = ""
+    if verdict in (CommitmentStatus.MET, CommitmentStatus.BROKEN):
+        winning_choice = (
+            VoteChoice.MET if verdict == CommitmentStatus.MET else VoteChoice.BROKEN
+        )
+        winners = [v.juror_id for v in votes if v.vote == winning_choice]
+        seated = len(commitment.jurors) if commitment.jurors else 0
+
+        if len(votes) == 1 and seated == 1:
+            bridging_ok = True
+        else:
+            history_result = await db.execute(
+                select(Vote.juror_id, Vote.commitment_id, Vote.vote)
+                .join(Commitment, Commitment.id == Vote.commitment_id)
+                .where(
+                    Vote.juror_id.in_(winners),
+                    Vote.commitment_id != commitment_id,
+                    Commitment.status.in_(
+                        [CommitmentStatus.MET, CommitmentStatus.BROKEN]
+                    ),
+                )
+            )
+            clusters = count_winning_clusters(
+                build_histories(list(history_result.all())), winners
+            )
+            bridging_ok = clusters >= 2
+
+        if not bridging_ok:
+            verdict = CommitmentStatus.DISPUTED
+            bridging_note = " (no cross-cluster majority)"
+
     # Update commitment
     commitment.status = verdict
     commitment.resolved_at = now
@@ -83,7 +119,7 @@ async def resolve_commitment(
     # Stage 2: final tally marker for the verdict-over-time chart.
     await record_snapshot(
         db, commitment_id,
-        event_label=f"Jury verdict: {verdict.value}",
+        event_label=f"Jury verdict: {verdict.value}{bridging_note}",
         event_type="status",
     )
 
