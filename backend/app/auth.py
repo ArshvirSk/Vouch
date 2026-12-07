@@ -3,6 +3,8 @@
 Validates JWT tokens issued by Privy using their JWKS public keys.
 """
 
+import logging
+
 import jwt
 from jwt import PyJWKClient
 from fastapi import Depends, HTTPException, status
@@ -14,10 +16,14 @@ from app.config import get_settings
 from app.database import get_db
 from app.models.user import User
 
-security = HTTPBearer()
+logger = logging.getLogger(__name__)
 
-# We will lazily instantiate the JWKS client to ensure settings are loaded
+security = HTTPBearer()
+optional_security = HTTPBearer(auto_error=False)
+
+# Lazily instantiate the JWKS client to ensure settings are loaded
 _jwks_client = None
+
 
 def get_jwks_client() -> PyJWKClient:
     global _jwks_client
@@ -27,14 +33,10 @@ def get_jwks_client() -> PyJWKClient:
         _jwks_client = PyJWKClient(jwks_url)
     return _jwks_client
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """Extract and validate the current user from Privy JWT."""
-    settings = get_settings()
-    token = credentials.credentials
 
+def _decode_token(token: str) -> dict:
+    """Verify a Privy JWT and return its claims. Raises HTTPException."""
+    settings = get_settings()
     if not settings.privy_app_id:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -42,22 +44,19 @@ async def get_current_user(
         )
 
     try:
-        # Get the signing key from the JWKS
         signing_key = get_jwks_client().get_signing_key_from_jwt(token)
-        
-        # Verify the token
-        payload = jwt.decode(
+        return jwt.decode(
             token,
             signing_key.key,
             algorithms=["ES256"],
             audience=settings.privy_app_id,
             issuer="privy.io",
         )
-        
     except jwt.PyJWKClientError as e:
+        logger.warning("Unable to fetch Privy JWKS: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Unable to fetch JWKS: {str(e)}",
+            detail="Unable to verify identity provider keys.",
         )
     except jwt.ExpiredSignatureError:
         raise HTTPException(
@@ -65,10 +64,15 @@ async def get_current_user(
             detail="Token has expired",
         )
     except jwt.InvalidTokenError as e:
+        logger.warning("Invalid Privy token: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {str(e)}",
+            detail="Invalid token",
         )
+
+
+async def _user_for_token(token: str, db: AsyncSession) -> User:
+    payload = _decode_token(token)
 
     # The subject claim 'sub' contains the Privy DID (did:privy:...)
     privy_id = payload.get("sub")
@@ -78,17 +82,36 @@ async def get_current_user(
             detail="Token missing subject claim",
         )
 
-    # Find the user by privy_id
     result = await db.execute(select(User).where(User.privy_id == privy_id))
     user = result.scalar_one_or_none()
-    
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found in local database (needs sync)",
         )
-        
     return user
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Extract and validate the current user from a Privy JWT."""
+    return await _user_for_token(credentials.credentials, db)
+
+
+async def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Return the authenticated user when a token is present, else None.
+
+    Used by public read endpoints that need to personalise a field (e.g.
+    "has this user already joined the jury pool?") without requiring login.
+    """
+    if credentials is None:
+        return None
+    return await _user_for_token(credentials.credentials, db)
 
 
 async def require_moderator(current_user: User = Depends(get_current_user)) -> User:

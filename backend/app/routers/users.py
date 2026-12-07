@@ -6,10 +6,12 @@ GET /users/{handle}/reputation-history — reputation events list
 
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.auth import get_current_user
 from app.models.user import User
 from app.models.commitment import Commitment, CommitmentStatus, CommitmentJuror
 from app.models.evidence import Evidence
@@ -18,6 +20,37 @@ from app.models.reputation import ReputationEvent
 from app.schemas import UserPublic, ReputationEventResponse, ReputationHistoryResponse
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+class UserUpdate(BaseModel):
+    """Fields a user may change about their own profile."""
+
+    ward: str | None = Field(default=None, max_length=120)
+
+
+@router.get("/me", response_model=UserPublic)
+async def get_me(current_user: User = Depends(get_current_user)):
+    """The signed-in user's own profile."""
+    return UserPublic.model_validate(current_user)
+
+
+@router.patch("/me", response_model=UserPublic)
+async def update_me(
+    payload: UserUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update the signed-in user's profile.
+
+    Ward is required before joining a ward-bound civic jury, so this is the
+    self-service way to set it without an admin edit.
+    """
+    if payload.ward is not None:
+        cleaned = payload.ward.strip()
+        current_user.ward = cleaned or None
+    await db.commit()
+    await db.refresh(current_user)
+    return UserPublic.model_validate(current_user)
 
 
 @router.get("/search", response_model=list[dict])

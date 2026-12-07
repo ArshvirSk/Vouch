@@ -224,6 +224,7 @@ export interface UserProfile {
     handle: string;
     reputation_score: number;
     current_streak: number;
+    ward?: string | null;
     created_at: string;
   };
   stats: {
@@ -362,10 +363,16 @@ export interface JuryPoolInfo {
   pool_size: number;
   target_size: number | null;
   user_has_joined: boolean;
+  eligible: boolean;
+  reason: string | null;
 }
 
-export async function getJuryPool(commitmentId: string) {
-  return apiFetch<JuryPoolInfo>(`/commitments/${commitmentId}/jury-pool`);
+export async function getJuryPool(commitmentId: string, token?: string | null) {
+  return apiFetch<JuryPoolInfo>(`/commitments/${commitmentId}/jury-pool`, { token });
+}
+
+export async function updateMe(data: { ward?: string | null }, token: string) {
+  return apiFetch<User>("/users/me", { method: "PATCH", body: data, token });
 }
 
 export async function joinJuryPool(commitmentId: string, token: string) {

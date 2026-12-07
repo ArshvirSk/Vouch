@@ -62,7 +62,7 @@ export default function CommitmentDetailPage({
         // Load jury pool info for public commitments
         if (data.is_public) {
           try {
-            const pool = await getJuryPool(id);
+            const pool = await getJuryPool(id, user?.token);
             setJuryPool(pool);
           } catch { /* Pool info not critical */ }
         }
@@ -82,7 +82,7 @@ export default function CommitmentDetailPage({
       }
     }
     load();
-  }, [id]);
+  }, [id, user?.token]);
 
   const isPastDeadline = commitment
     ? new Date(commitment.deadline) < new Date()
@@ -333,7 +333,7 @@ export default function CommitmentDetailPage({
                 {juryPool.pool_size} joined{juryPool.target_size ? ` / ${juryPool.target_size} target` : ""}
               </p>
             </div>
-            {user && !juryPool.user_has_joined && commitment.author_id !== user.id && (
+            {user && juryPool.eligible && !juryPool.user_has_joined && commitment.author_id !== user.id && (
               <button
                 className="btn btn-primary"
                 style={{ fontSize: "var(--font-caption)", padding: "8px 16px" }}
@@ -353,6 +353,11 @@ export default function CommitmentDetailPage({
               >
                 {joiningPool ? "Joining..." : "Join Jury Pool"}
               </button>
+            )}
+            {!juryPool.eligible && juryPool.reason && (
+              <span style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)", maxWidth: "260px", textAlign: "right" }}>
+                {juryPool.reason}
+              </span>
             )}
             {juryPool.user_has_joined && (
               <span style={{ fontSize: "var(--font-caption)", color: "var(--accent-verified, var(--accent-primary))" }}>

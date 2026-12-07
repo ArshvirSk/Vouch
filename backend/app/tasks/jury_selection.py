@@ -2,7 +2,13 @@ import logging
 from sqlalchemy import select, func
 
 from app.database import AsyncSessionLocal
-from app.models.commitment import Commitment, CommitmentStatus, JuryPool, CommitmentJuror
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentStatus,
+    JuryPool,
+    CommitmentJuror,
+)
 from app.models.notification import Notification, NotificationType
 from app.models.user import User
 from app.services.jury_weighting import juror_weight, weighted_pick_without_replacement
@@ -59,8 +65,18 @@ async def select_public_juries():
             )
             pool_rows = (await db.execute(pool_stmt)).all()
 
+            # Civic pools are ward-bound: only residents of the promise's
+            # ward may be seated, even if a stale pool row exists.
+            if commitment.category == CommitmentCategory.CIVIC and commitment.ward:
+                wanted = commitment.ward.strip().lower()
+                pool_rows = [
+                    (entry, juror)
+                    for entry, juror in pool_rows
+                    if juror.ward and juror.ward.strip().lower() == wanted
+                ]
+
             if not pool_rows:
-                logger.warning(f"No one joined the jury pool for public commitment {commitment.id}")
+                logger.warning(f"No eligible jurors in the pool for public commitment {commitment.id}")
                 continue
 
             # ── Reputation-weighted selection (Phase 4) ──

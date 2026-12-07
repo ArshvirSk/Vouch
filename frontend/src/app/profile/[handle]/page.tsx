@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, use } from "react";
-import { getUserProfile, getReputationHistory, getUserCommitments, type UserProfile, type ReputationEvent, type Commitment } from "@/lib/api";
+import { getUserProfile, getReputationHistory, getUserCommitments, updateMe, type UserProfile, type ReputationEvent, type Commitment } from "@/lib/api";
 import { ReputationGauge } from "@/components/ReputationGauge";
 import { WaveformBars } from "@/components/WaveformBars";
 import { formatDate } from "@/lib/utils";
@@ -33,6 +33,9 @@ export default function ProfilePage({
   const [activeTab, setActiveTab] = useState<"commitments" | "history" | "juror">("commitments");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [wardDraft, setWardDraft] = useState("");
+  const [savingWard, setSavingWard] = useState(false);
+  const [wardSaved, setWardSaved] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -44,6 +47,7 @@ export default function ProfilePage({
           getUserCommitments(handle),
         ]);
         setProfile(profileData);
+        setWardDraft(profileData.user.ward ?? "");
         setEvents(historyData.events);
         setCommitments(commitmentsData);
       } catch {
@@ -126,6 +130,27 @@ export default function ProfilePage({
     }
   };
 
+  const handleSaveWard = async () => {
+    if (!authUser) return;
+    setSavingWard(true);
+    setWardSaved(false);
+    try {
+      const updated = await updateMe(
+        { ward: wardDraft.trim() || null },
+        authUser.token
+      );
+      setProfile((prev) =>
+        prev ? { ...prev, user: { ...prev.user, ward: updated.ward } } : prev
+      );
+      setWardDraft(updated.ward ?? "");
+      setWardSaved(true);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not save your ward");
+    } finally {
+      setSavingWard(false);
+    }
+  };
+
   if (loading) {
     return (
       <div
@@ -149,6 +174,8 @@ export default function ProfilePage({
       </div>
     );
   }
+
+  const isOwnProfile = authUser?.handle === profile.user.handle;
 
   const commitmentEvents = events.filter(
     (e) => e.reason === "commitment_kept" || e.reason === "commitment_broken"
@@ -190,7 +217,73 @@ export default function ProfilePage({
         >
           Member since {formatDate(profile.user.created_at)}
         </p>
+        {profile.user.ward && (
+          <p
+            style={{
+              color: "var(--text-secondary)",
+              fontSize: "var(--font-caption)",
+              marginTop: "4px",
+            }}
+          >
+            Ward: {profile.user.ward}
+          </p>
+        )}
       </div>
+
+      {isOwnProfile && (
+        <div
+          className="card"
+          style={{ padding: "16px 20px", marginBottom: "24px" }}
+        >
+          <label
+            htmlFor="ward"
+            style={{ fontWeight: 600, display: "block", marginBottom: "4px" }}
+          >
+            Your ward
+          </label>
+          <p
+            style={{
+              color: "var(--text-secondary)",
+              fontSize: "var(--font-caption)",
+              margin: "0 0 10px",
+            }}
+          >
+            Civic promises are juried by residents of the promise&apos;s ward.
+            Set your ward to join those juries.
+          </p>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              id="ward"
+              className="input"
+              value={wardDraft}
+              onChange={(e) => {
+                setWardDraft(e.target.value);
+                setWardSaved(false);
+              }}
+              placeholder="e.g. Ward 12, Koramangala"
+              style={{ flex: 1 }}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={handleSaveWard}
+              disabled={savingWard}
+            >
+              {savingWard ? "Saving..." : "Save"}
+            </button>
+          </div>
+          {wardSaved && (
+            <p
+              style={{
+                color: "var(--accent-verified)",
+                fontSize: "var(--font-caption)",
+                margin: "8px 0 0",
+              }}
+            >
+              Ward saved.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Stats row — Design Doc §5.5 (Ref B pattern) */}
       <div className="stats-row" style={{ marginBottom: "32px" }}>
