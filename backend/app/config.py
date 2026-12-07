@@ -3,6 +3,15 @@ from functools import lru_cache
 
 
 class Settings(BaseSettings):
+    # Runtime
+    environment: str = "development"
+    # Comma-separated browser origins allowed by CORS
+    cors_origins: str = "http://localhost:3000"
+    # Local end-to-end escape hatch. Only honoured when environment is
+    # "development"; lets tests authenticate with X-Dev-User instead of a
+    # real Privy token. Never enable this in production.
+    dev_auth: bool = False
+
     # Database
     database_url: str = "postgresql+asyncpg://vouch:vouch_dev_password@localhost:5432/vouch"
     database_url_sync: str = "postgresql://vouch:vouch_dev_password@localhost:5432/vouch"

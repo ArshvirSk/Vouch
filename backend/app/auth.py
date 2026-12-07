@@ -7,7 +7,7 @@ import logging
 
 import jwt
 from jwt import PyJWKClient
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -18,7 +18,7 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 optional_security = HTTPBearer(auto_error=False)
 
 # Lazily instantiate the JWKS client to ensure settings are loaded
@@ -92,17 +92,42 @@ async def _user_for_token(token: str, db: AsyncSession) -> User:
     return user
 
 
+async def _dev_user(handle: str | None, db: AsyncSession) -> User | None:
+    """Resolve X-Dev-User only in an explicitly-enabled development runtime."""
+    settings = get_settings()
+    if not handle or not settings.dev_auth or settings.environment != "development":
+        return None
+    result = await db.execute(select(User).where(User.handle == handle))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Dev user '@{handle}' not found",
+        )
+    return user
+
+
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: AsyncSession = Depends(get_db),
+    x_dev_user: str | None = Header(default=None),
 ) -> User:
     """Extract and validate the current user from a Privy JWT."""
+    if credentials is None:
+        dev = await _dev_user(x_dev_user, db)
+        if dev is not None:
+            return dev
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
     return await _user_for_token(credentials.credentials, db)
 
 
 async def get_optional_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
     db: AsyncSession = Depends(get_db),
+    x_dev_user: str | None = Header(default=None),
 ) -> User | None:
     """Return the authenticated user when a token is present, else None.
 
@@ -110,7 +135,7 @@ async def get_optional_user(
     "has this user already joined the jury pool?") without requiring login.
     """
     if credentials is None:
-        return None
+        return await _dev_user(x_dev_user, db)
     return await _user_for_token(credentials.credentials, db)
 
 

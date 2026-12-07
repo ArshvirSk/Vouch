@@ -32,8 +32,11 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 | Commitments | Create, read and list commitments with states and deadlines | `backend/app/routers/commitments.py` |
 | Milestones | Add, delete, submit and verify milestones per commitment | `backend/app/routers/milestones.py` |
 | Evidence | Submit and list evidence attached to a commitment | `backend/app/routers/evidence.py` |
-| Juries | Reputation-weighted jury pool: join and inspect the pool for a commitment | `backend/app/routers/jury_pool.py`, `votes.py` |
+| Juries | Ward-bound civic pools, cross-cluster bridging, one appeal per disputed verdict | `backend/app/routers/jury_pool.py`, `services/bridging.py` |
 | Verdicts | Verdict history per user and commitment | `backend/app/routers/verdict_history.py` |
+| Discovery | Server-side search, real My Commitments / My Activity pages | `frontend/src/app/explore`, `my-*` |
+| Saved | Durable per-user bookmarks | `backend/app/routers/saved.py` |
+| Moderation | Source/extraction/contradiction/report queues and decisions | `frontend/src/app/moderation` |
 | Reputation | Recomputation job plus per-user reputation records | `backend/app/jobs/reputation_recompute.py`, `models/reputation.py` |
 | Sources | Source documents and public transcripts feeding commitments | `backend/app/routers/sources.py` |
 | DAO tracking | Proposals and conversion of a proposal into a source document | `backend/app/routers/dao.py` |
@@ -145,6 +148,11 @@ npx hardhat run scripts/deploy.cjs --network polygonAmoy
 
 | Variable | Purpose |
 | --- | --- |
+| `VOUCH_ENVIRONMENT` | `development` or `production` |
+| `VOUCH_CORS_ORIGINS` | Comma-separated allowed browser origins |
+| `VOUCH_DEV_AUTH` | Development-only `X-Dev-User` auth (requires `development`) |
+| `VOUCH_MODERATOR_HANDLES` | Bootstrap moderators, comma-separated handles |
+| `VOUCH_VOTE_WINDOW_HOURS` | Jury voting window (default 72) |
 | `VOUCH_SECRET_KEY` | Session/token signing |
 | `VOUCH_DATABASE_URL` | `postgresql+asyncpg://…` |
 | `VOUCH_GEMINI_API_KEY` | AI checks |
@@ -178,7 +186,20 @@ cd backend
 pytest
 ```
 
-`backend/tests/` covers milestones, milestone persistence, sources and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). Neither suite was run during this audit.
+`backend/tests/` covers milestones, milestone persistence, sources, bridging and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions runs the backend suite and the frontend production build on every push and pull request.
+
+### Local end-to-end
+
+For a local civic jury run without Privy, start the API with development auth and seed users through the helper script:
+
+```bash
+cd backend
+VOUCH_DEV_AUTH=true VOUCH_ENVIRONMENT=development uvicorn app.main:app --reload
+# in another terminal
+python scripts/e2e_civic.py
+```
+
+The script creates the resident, official and ward jurors, then drives create → pool → vote → verdict over HTTP using `X-Dev-User`. `X-Dev-User` is ignored unless both `VOUCH_DEV_AUTH=true` and `VOUCH_ENVIRONMENT=development` are set.
 
 ## Status
 

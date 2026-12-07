@@ -13,6 +13,7 @@ from app.tasks.jury_selection import select_public_juries
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.database import AsyncSessionLocal
+from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,12 @@ scheduler = AsyncIOScheduler()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown lifecycle — starts the deadline scheduler."""
+    settings = get_settings()
+    if settings.dev_auth and settings.environment != "development":
+        raise RuntimeError(
+            "VOUCH_DEV_AUTH is only allowed when VOUCH_ENVIRONMENT=development"
+        )
+
     scheduler.add_job(process_deadlines, "interval", minutes=5, id="deadline_worker")
     scheduler.add_job(select_public_juries, "interval", minutes=15, id="jury_selection")
     scheduler.add_job(anchor_pending_commitments, "interval", minutes=60, id="anchor_batch")
@@ -48,10 +55,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS for Next.js frontend
+# CORS — configured per environment, never a hardcoded localhost list.
+_settings = get_settings()
+_origins = [o.strip() for o in _settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

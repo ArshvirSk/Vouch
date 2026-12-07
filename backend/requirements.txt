@@ -27,3 +27,4 @@ web3==7.14.0
 # Testing
 pytest==8.3.3
 pytest-asyncio==0.24.0
+aiosqlite==0.20.0
