@@ -29,6 +29,8 @@ class Notification(Base):
     type: Mapped[NotificationType] = mapped_column(Enum(NotificationType, values_callable=lambda obj: [e.value for e in obj]), nullable=False)
     message: Mapped[str] = mapped_column(String, nullable=False)
     is_read: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    delivered_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    delivery_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         server_default=text("now()"),

@@ -17,6 +17,7 @@ from app.tasks.anchor import anchor_pending_commitments
 from app.tasks.jury_selection import select_public_juries
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
+from app.services.notification_delivery import deliver_pending_notifications
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -32,10 +33,12 @@ async def run_background_jobs(
     """
     deadline_results = await check_deadlines(db)
     reputation_results = await run_reputation_recompute(db)
+    notification_results = await deliver_pending_notifications(db)
 
     return {
         "deadline_checker": deadline_results,
         "reputation_recompute": reputation_results,
+        "notification_delivery": notification_results,
     }
 
 

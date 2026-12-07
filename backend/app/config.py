@@ -7,6 +7,12 @@ class Settings(BaseSettings):
     environment: str = "development"
     # Comma-separated browser origins allowed by CORS
     cors_origins: str = "http://localhost:3000"
+    # Outbound notification delivery (optional). Resend sends email; a
+    # webhook can forward to an automation/WhatsApp provider.
+    resend_api_key: str | None = None
+    notification_from_email: str = "Vouch <onboarding@resend.dev>"
+    notification_webhook_url: str | None = None
+
     # Best-effort per-IP rate limiting (single process; use Redis for a
     # multi-instance deployment).
     rate_limit_per_minute: int = 120

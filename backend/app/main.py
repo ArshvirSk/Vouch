@@ -12,6 +12,7 @@ from app.tasks.anchor import anchor_pending_commitments
 from app.tasks.jury_selection import select_public_juries
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
+from app.services.notification_delivery import deliver_pending_notifications
 from app.database import AsyncSessionLocal
 from app.config import get_settings
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -21,6 +22,11 @@ logger = logging.getLogger(__name__)
 async def scheduled_check_milestones():
     async with AsyncSessionLocal() as db:
         await check_milestones(db)
+
+
+async def scheduled_notification_delivery():
+    async with AsyncSessionLocal() as db:
+        await deliver_pending_notifications(db)
 
 scheduler = AsyncIOScheduler()
 
@@ -39,11 +45,15 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(anchor_pending_commitments, "interval", minutes=60, id="anchor_batch")
     scheduler.add_job(anchor_reputations, "interval", minutes=60, id="anchor_reputation")
     scheduler.add_job(scheduled_check_milestones, "interval", minutes=30, id="milestone_check")
+    scheduler.add_job(
+        scheduled_notification_delivery, "interval", minutes=2, id="notification_delivery"
+    )
     scheduler.start()
     logger.info("Deadline scheduler started (every 5 minutes)")
     logger.info("Jury selection scheduler started (every 15 minutes)")
     logger.info("Batch anchoring scheduler started (every 60 minutes)")
     logger.info("Reputation anchoring scheduler started (every 60 minutes)")
+    logger.info("Notification delivery scheduler started (every 2 minutes)")
     yield
     scheduler.shutdown()
     logger.info("Deadline scheduler stopped")
