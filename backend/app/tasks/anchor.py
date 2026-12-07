@@ -1,9 +1,9 @@
 import logging
-import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import select, update
+from web3 import Web3
 
 from app.database import AsyncSessionLocal
 from app.models.commitment import Commitment
@@ -18,7 +18,11 @@ ANCHOR_LOG_PATH = Path(__file__).resolve().parents[2] / "scratch" / "anchor_log.
 
 
 def _build_merkle_root(leaves: list[str]) -> str:
-    """Build a real Merkle root from leaf hashes (sha256, binary tree).
+    """Build a real Merkle root from leaf hashes (Keccak-256, binary tree).
+
+    Pairing *must* be keccak256(left ++ right) to match
+    VouchReputation.verifyInclusion on-chain. Using SHA-256 here produced
+    roots that the contract could never verify.
 
     Leaf count is padded up to the next power of two by duplicating the
     last leaf (standard Bitcoin-style padding) so the tree is always
@@ -32,7 +36,7 @@ def _build_merkle_root(leaves: list[str]) -> str:
         if len(level) % 2 == 1:
             level.append(level[-1])
         level = [
-            hashlib.sha256(level[i] + level[i + 1]).digest()
+            Web3.keccak(level[i] + level[i + 1])
             for i in range(0, len(level), 2)
         ]
     return level[0].hex()

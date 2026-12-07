@@ -15,6 +15,8 @@ import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from web3 import Web3
+
 from app.schemas import CommitmentCreate, FalsifiabilityResult
 from app.tasks.anchor import _build_merkle_root
 from app.services import falsifiability
@@ -30,21 +32,17 @@ class TestMerkleRoot:
         assert _build_merkle_root([leaf]) == leaf
 
     def test_two_leaves_root_is_pair_hash(self):
-        import hashlib
-
+        # Must match VouchReputation.verifyInclusion: keccak256(left ++ right)
         a, b = "11" * 32, "22" * 32
-        expected = hashlib.sha256(bytes.fromhex(a) + bytes.fromhex(b)).hexdigest()
+        expected = Web3.keccak(bytes.fromhex(a) + bytes.fromhex(b)).hex()
         assert _build_merkle_root([a, b]) == expected
 
     def test_three_leaves_uses_padding(self):
-        import hashlib
-
         a, b, c = "11" * 32, "22" * 32, "33" * 32
-        # Odd level → last leaf duplicated, then paired
-        expected = hashlib.sha256(
-            hashlib.sha256(bytes.fromhex(a) + bytes.fromhex(b)).digest()
-            + hashlib.sha256(bytes.fromhex(c) + bytes.fromhex(c)).digest()
-        ).hexdigest()
+        # Odd level → last leaf duplicated, then paired with keccak256
+        left = Web3.keccak(bytes.fromhex(a) + bytes.fromhex(b))
+        right = Web3.keccak(bytes.fromhex(c) + bytes.fromhex(c))
+        expected = Web3.keccak(left + right).hex()
         assert _build_merkle_root([a, b, c]) == expected
 
     def test_root_is_32_bytes_hex(self):
