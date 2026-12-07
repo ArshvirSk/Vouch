@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.auth import require_moderator
+from app.models.user import User
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
 from app.tasks.anchor import anchor_pending_commitments
@@ -20,7 +22,10 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 @router.post("/run-jobs")
-async def run_background_jobs(db: AsyncSession = Depends(get_db)):
+async def run_background_jobs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
     """Manually trigger background jobs — deadline checker + reputation recompute.
 
     In production, these would be triggered by Redis/APScheduler/cron.
@@ -35,7 +40,9 @@ async def run_background_jobs(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/run-phase5-jobs")
-async def run_phase5_jobs():
+async def run_phase5_jobs(
+    current_user: User = Depends(require_moderator),
+):
     """Manually trigger the Phase 5 background jobs (own sessions):
 
     - select_public_juries: assigns stake-weighted jurors to public
@@ -49,7 +56,9 @@ async def run_phase5_jobs():
 
 
 @router.post("/run-phase3-jobs")
-async def run_phase3_jobs():
+async def run_phase3_jobs(
+    current_user: User = Depends(require_moderator),
+):
     """Manually trigger the Phase 3 on-chain jobs (own sessions):
 
     - anchor_reputations: recomputes reputation scores and publishes
