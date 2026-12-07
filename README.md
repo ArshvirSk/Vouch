@@ -21,7 +21,7 @@ Saying you will do something is free; proving it is not. Vouch turns a claim int
 
 ## Screenshots
 
-Not included. The app needs Postgres, Redis, Privy credentials and a deployed contract before any screen has real data; the stack was not stood up within this audit's time budget, and no mocked screens are substituted.
+Not included. The app needs Postgres, Redis, Privy credentials and a deployed contract before every screen has real data; no mocked screens are substituted.
 
 ## Features
 
@@ -208,7 +208,7 @@ cd backend
 pytest
 ```
 
-`backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions applies migrations to a clean Postgres database, runs the backend suite, builds the frontend and runs the Hardhat tests on every push and pull request.
+`backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npm test` or `npx hardhat test`). GitHub Actions applies migrations to a clean Postgres database, runs the backend suite, builds the frontend and runs the Hardhat tests on every push and pull request.
 
 ### Local end-to-end
 

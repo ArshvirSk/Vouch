@@ -71,4 +71,4 @@ jobs:
           cache: npm
           cache-dependency-path: contracts/package-lock.json
       - run: npm ci
-      - run: npx hardhat test
+      - run: npm test
