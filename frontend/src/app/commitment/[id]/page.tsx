@@ -17,6 +17,7 @@ import { castVote } from "@/lib/api";
 import { CivicDetailPage } from "@/components/civic/CivicDetailPage";
 import { SaveButton } from "@/components/SaveButton";
 import { AppealBox } from "@/components/AppealBox";
+import { MilestonesPanel } from "@/components/MilestonesPanel";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
@@ -324,6 +325,8 @@ export default function CommitmentDetailPage({
       </div>
 
       <AppealBox commitment={commitment} onAppealed={(c) => setCommitment(c)} />
+
+      <MilestonesPanel commitmentId={commitment.id} authorId={commitment.author_id} />
 
       {/* Jury Pool section — for public commitments */}
       {commitment.is_public && juryPool && !isResolved && (

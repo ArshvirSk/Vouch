@@ -179,6 +179,188 @@ export async function listCommitments(params?: {
   );
 }
 
+// ─── Sources / moderation ─────────────────────────
+
+export interface ExtractedCommitment {
+  id: string;
+  source_id: string;
+  subject_name: string;
+  statement: string;
+  reformulated_condition: string;
+  suggested_deadline: string | null;
+  confidence: number;
+  status: string;
+  commitment_id: string | null;
+}
+
+export interface SourceDocument {
+  id: string;
+  title: string;
+  source_type: string;
+  source_url: string | null;
+  content: string;
+  published_at: string | null;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+  extractions: ExtractedCommitment[];
+}
+
+export interface SourceList {
+  sources: SourceDocument[];
+  total: number;
+}
+
+export interface ContradictionFlag {
+  id: string;
+  source_id: string;
+  extracted_commitment_id: string;
+  existing_commitment_id: string;
+  explanation: string;
+  confidence: number;
+  status: string;
+  created_at: string;
+}
+
+export interface ReportItem {
+  id: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  reporter_handle: string;
+  commitment_id: string;
+  commitment_title: string;
+}
+
+export async function listSources(status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<SourceList>(`/sources${qs}`);
+}
+
+export async function extractSource(sourceId: string, token: string) {
+  return apiFetch<SourceDocument>(`/sources/${sourceId}/extract`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function reviewSource(
+  sourceId: string,
+  decision: "approved" | "rejected",
+  token: string
+) {
+  return apiFetch<SourceDocument>(`/sources/${sourceId}/review`, {
+    method: "POST",
+    body: { decision },
+    token,
+  });
+}
+
+export async function reviewExtraction(
+  sourceId: string,
+  extractionId: string,
+  decision: "approved" | "rejected",
+  token: string
+) {
+  return apiFetch<ExtractedCommitment>(
+    `/sources/${sourceId}/extractions/${extractionId}/review`,
+    { method: "POST", body: { decision }, token }
+  );
+}
+
+export async function listContradictions(status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<ContradictionFlag[]>(`/contradictions${qs}`);
+}
+
+export async function reviewContradiction(
+  flagId: string,
+  decision: "confirmed" | "dismissed",
+  token: string
+) {
+  return apiFetch<ContradictionFlag>(`/contradictions/${flagId}/review`, {
+    method: "POST",
+    body: { decision },
+    token,
+  });
+}
+
+export async function listReports(token: string) {
+  return apiFetch<ReportItem[]>("/reports", { token });
+}
+
+export async function resolveReport(
+  reportId: string,
+  decision: "reviewed" | "dismissed" | "action_taken",
+  token: string
+) {
+  return apiFetch<{ id: string; status: string }>(`/reports/${reportId}/resolve`, {
+    method: "POST",
+    body: { decision },
+    token,
+  });
+}
+
+// ─── Milestones ───────────────────────────────────
+
+export interface Milestone {
+  id: string;
+  commitment_id: string;
+  title: string;
+  detail: string | null;
+  position: number;
+  progress_weight: number;
+  target_date: string | null;
+  status: string;
+  verified_at: string | null;
+}
+
+export interface MilestoneList {
+  milestones: Milestone[];
+  progress: number;
+  verified_count: number;
+  total_count: number;
+}
+
+export async function listMilestones(commitmentId: string) {
+  return apiFetch<MilestoneList>(`/commitments/${commitmentId}/milestones`);
+}
+
+export async function createMilestone(
+  commitmentId: string,
+  data: { title: string; detail?: string; target_date?: string | null },
+  token: string
+) {
+  return apiFetch<MilestoneList>(`/commitments/${commitmentId}/milestones`, {
+    method: "POST",
+    body: data,
+    token,
+  });
+}
+
+export async function submitMilestone(
+  commitmentId: string,
+  milestoneId: string,
+  token: string
+) {
+  return apiFetch<Milestone>(
+    `/commitments/${commitmentId}/milestones/${milestoneId}/submit`,
+    { method: "POST", token }
+  );
+}
+
+export async function verifyMilestone(
+  commitmentId: string,
+  milestoneId: string,
+  decision: "verified" | "pending",
+  token: string
+) {
+  return apiFetch<Milestone>(
+    `/commitments/${commitmentId}/milestones/${milestoneId}/verify`,
+    { method: "POST", body: { decision }, token }
+  );
+}
+
 // ─── Saved ────────────────────────────────────────
 
 export async function listSaved(token: string) {

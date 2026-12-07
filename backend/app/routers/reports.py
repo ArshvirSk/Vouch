@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uuid
 
 from app.database import get_db
-from app.auth import get_current_user
+from app.auth import get_current_user, require_moderator
 from app.models.user import User
 from app.models.report import Report
 from app.models.commitment import Commitment
@@ -13,7 +14,11 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 class ReportCreate(BaseModel):
     commitment_id: uuid.UUID
-    reason: str
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ReportDecision(BaseModel):
+    decision: str = Field(pattern="^(reviewed|dismissed|action_taken)$")
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_report(
@@ -35,3 +40,49 @@ async def create_report(
     await db.commit()
     
     return {"status": "success", "message": "Report submitted"}
+
+
+@router.get("", response_model=list[dict])
+async def list_reports(
+    status_filter: str | None = Query(None, alias="status"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
+    """Moderation queue for user reports."""
+    query = (
+        select(Report, Commitment, User)
+        .join(Commitment, Commitment.id == Report.commitment_id)
+        .join(User, User.id == Report.reporter_id)
+    )
+    if status_filter:
+        query = query.where(Report.status == status_filter)
+
+    result = await db.execute(query.order_by(Report.created_at.desc()).limit(200))
+    return [
+        {
+            "id": str(report.id),
+            "reason": report.reason,
+            "status": report.status,
+            "created_at": report.created_at.isoformat(),
+            "reporter_handle": reporter.handle,
+            "commitment_id": str(commitment.id),
+            "commitment_title": commitment.title,
+        }
+        for report, commitment, reporter in result.all()
+    ]
+
+
+@router.post("/{report_id}/resolve", response_model=dict)
+async def resolve_report(
+    report_id: uuid.UUID,
+    req: ReportDecision,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
+    """Record a moderator decision on a report."""
+    report = await db.get(Report, report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    report.status = req.decision
+    await db.commit()
+    return {"id": str(report.id), "status": report.status}

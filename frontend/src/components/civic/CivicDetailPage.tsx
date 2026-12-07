@@ -22,6 +22,7 @@ import type { Commitment, Evidence, Vote, VerdictHistoryData } from "@/lib/api";
 import { getVerdictHistory } from "@/lib/api";
 import { CivicDetailHeader } from "./CivicDetailHeader";
 import { AppealBox } from "@/components/AppealBox";
+import { MilestonesPanel } from "@/components/MilestonesPanel";
 import { VerdictOverview } from "./VerdictCharts";
 
 export interface CivicCounts {
@@ -102,6 +103,8 @@ export function CivicDetailPage({
         <CivicDetailHeader commitment={commitment} evidenceList={evidenceList} />
 
         <AppealBox commitment={commitment} />
+
+        <MilestonesPanel commitmentId={commitment.id} authorId={commitment.author_id} />
 
         {/* ── Tab row ────────────────────────────────────────────── */}
         <div
