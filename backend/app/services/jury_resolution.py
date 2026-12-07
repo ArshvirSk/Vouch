@@ -21,6 +21,7 @@ from app.models.commitment import (
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
 from app.services.bridging import build_histories, count_winning_clusters
+from app.services.reputation_service import recompute_reputation
 from app.services.verdict_history import record_snapshot
 
 
@@ -123,6 +124,9 @@ async def resolve_commitment(
         event_type="status",
     )
 
+    # Users whose score must be refreshed immediately after this verdict.
+    affected_users: set[uuid.UUID] = set()
+
     # Create reputation events — TRD §4.4
     if verdict in (CommitmentStatus.MET, CommitmentStatus.BROKEN):
         # Reputation belongs to the accountable party. Personal/vendor
@@ -133,6 +137,7 @@ async def resolve_commitment(
             accountable_id = commitment.author_id
 
         if accountable_id is not None:
+            affected_users.add(accountable_id)
             author_delta = AUTHOR_MET_DELTA if verdict == CommitmentStatus.MET else AUTHOR_BROKEN_DELTA
             author_reason = (
                 ReputationReason.COMMITMENT_KEPT
@@ -162,6 +167,7 @@ async def resolve_commitment(
         for v in votes:
             if v.vote == VoteChoice.ABSTAIN:
                 continue
+            affected_users.add(v.juror_id)
 
             is_accurate = (
                 (v.vote == VoteChoice.MET and verdict == CommitmentStatus.MET)
@@ -184,4 +190,11 @@ async def resolve_commitment(
         ))
 
     await db.commit()
+
+    # Refresh the public score now rather than waiting for the next scheduled
+    # recompute; the profile would otherwise show the verdict without its
+    # reputation until the job runs.
+    for user_id in affected_users:
+        await recompute_reputation(db, user_id)
+
     return verdict
