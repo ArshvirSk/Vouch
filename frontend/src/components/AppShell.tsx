@@ -72,7 +72,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+      <aside className="sidebar" aria-label="Primary navigation">
         <Link href="/" className="sidebar-brand">
           Vouch
         </Link>
@@ -158,7 +161,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
             <input
               id="topbar-search-input"
-              type="text"
+              type="search"
+              aria-label="Search promises, people, or services"
               placeholder="Search promises, people, or services..."
               onKeyDown={(e) => {
                 if (e.key === "Enter" && e.currentTarget.value.trim()) {
@@ -193,6 +197,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div style={{ position: "relative" }}>
                 <button
                   className="user-chip"
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
                   onClick={() => setUserMenuOpen((v) => !v)}
                 >
                   <span className="user-chip-avatar">
@@ -249,7 +255,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {children}
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     </div>
   );
