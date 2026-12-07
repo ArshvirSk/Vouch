@@ -28,6 +28,7 @@ class UserPublic(BaseModel):
     handle: str
     reputation_score: float
     current_streak: int = 0
+    ward: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

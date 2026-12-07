@@ -14,7 +14,7 @@ from app.auth import get_current_user
 from app.models.user import User
 from app.models.commitment import Commitment, CommitmentJuror, CommitmentStatus
 from app.models.vote import Vote, VoteChoice
-from app.schemas import VoteCreate, VoteResponse
+from app.schemas import VoteCreate, VoteResponse, UserPublic
 from app.services.jury_resolution import resolve_commitment
 from app.services.verdict_history import record_snapshot
 
@@ -106,6 +106,7 @@ async def cast_vote(
         vote=vote.vote.value,
         reason=vote.reason,
         voted_at=vote.voted_at,
+        juror=UserPublic.model_validate(current_user),
     )
 
 
@@ -140,6 +141,7 @@ async def get_votes(
             vote=v.vote.value,
             reason=v.reason,
             voted_at=v.voted_at,
+            juror=UserPublic.model_validate(v.juror) if v.juror else None,
         )
         for v in votes
     ]

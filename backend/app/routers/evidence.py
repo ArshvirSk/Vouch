@@ -15,7 +15,7 @@ from app.auth import get_current_user
 from app.models.user import User
 from app.models.commitment import Commitment, CommitmentStatus
 from app.models.evidence import Evidence, EvidenceType
-from app.schemas import EvidenceCreate, EvidenceResponse
+from app.schemas import EvidenceCreate, EvidenceResponse, UserPublic
 from app.services.verdict_history import record_snapshot
 
 router = APIRouter(prefix="/commitments", tags=["evidence"])
@@ -92,6 +92,7 @@ async def submit_evidence(
         content_hash=evidence.content_hash,
         phase=evidence.phase,
         submitted_at=evidence.submitted_at,
+        submitter=UserPublic.model_validate(current_user),
     )
 
 
@@ -122,6 +123,7 @@ async def list_evidence(
             content_hash=e.content_hash,
             phase=e.phase,
             submitted_at=e.submitted_at,
+            submitter=UserPublic.model_validate(e.submitter) if e.submitter else None,
         )
         for e in evidence_list
     ]

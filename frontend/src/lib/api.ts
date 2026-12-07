@@ -79,6 +79,7 @@ export interface User {
   handle: string;
   reputation_score: number;
   current_streak: number;
+  ward?: string | null;
   created_at: string;
 }
 
@@ -172,6 +173,7 @@ export interface Evidence {
   /** Lifecycle tag for image evidence: 'before' | 'after' | null. */
   phase?: string | null;
   submitted_at: string;
+  submitter?: User;
 }
 
 export async function submitEvidence(
@@ -195,6 +197,7 @@ export interface Vote {
   vote: string;
   reason: string | null;
   voted_at: string;
+  juror?: User;
 }
 
 export async function castVote(

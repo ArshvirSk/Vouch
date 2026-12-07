@@ -384,6 +384,20 @@ export default function CommitmentDetailPage({
                   {broken > 0 && <div style={{ width: `${(broken/total)*100}%`, background: "var(--accent-broken, #ef4444)" }} />}
                   {abstain > 0 && <div style={{ width: `${(abstain/total)*100}%`, background: "var(--text-secondary)" }} />}
                 </div>
+                <div style={{ marginTop: "14px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {voteResults.map((v) => (
+                    <div
+                      key={v.id}
+                      style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}
+                    >
+                      <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                        @{v.juror?.handle ?? "juror"}
+                      </span>{" "}
+                      voted {v.vote}
+                      {v.reason ? ` — ${v.reason}` : ""}
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })()}
@@ -510,6 +524,7 @@ export default function CommitmentDetailPage({
                   >
                     <span style={{ color: "var(--accent-primary)" }}>
                       {ev.type.toUpperCase()}
+                      {ev.submitter ? ` · @${ev.submitter.handle}` : ""}
                     </span>
                     <span style={{ color: "var(--text-secondary)" }}>
                       {formatDate(ev.submitted_at)}

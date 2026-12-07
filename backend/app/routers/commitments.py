@@ -19,7 +19,12 @@ from app.models.user import User
 from app.models.commitment import Commitment, CommitmentJuror, CommitmentStatus, CommitmentCategory
 from app.models.evidence import Evidence
 from app.models.vote import Vote
-from app.schemas import CommitmentCreate, CommitmentResponse, CommitmentListResponse
+from app.schemas import (
+    CommitmentCreate,
+    CommitmentResponse,
+    CommitmentListResponse,
+    UserPublic,
+)
 from app.services.falsifiability import check_falsifiability
 
 router = APIRouter(prefix="/commitments", tags=["commitments"])
@@ -31,8 +36,14 @@ def compute_content_hash(title: str, description: str | None, condition: str, de
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def commitment_to_response(commitment: Commitment) -> CommitmentResponse:
-    """Convert ORM model to response schema."""
+def commitment_to_response(commitment: Commitment, *, author: User | None = None) -> CommitmentResponse:
+    """Convert ORM model to response schema.
+
+    `author` can be supplied when the relationship is not eagerly loaded
+    (e.g. right after a create + refresh), avoiding an implicit lazy load in
+    an async session.
+    """
+    resolved_author = author if author is not None else commitment.author
     return CommitmentResponse(
         id=commitment.id,
         author_id=commitment.author_id,
@@ -47,7 +58,7 @@ def commitment_to_response(commitment: Commitment) -> CommitmentResponse:
         resolved_at=commitment.resolved_at,
         is_public=commitment.is_public,
         jury_pool_size=commitment.jury_pool_size,
-        author=None,
+        author=UserPublic.model_validate(resolved_author) if resolved_author else None,
         juror_count=len(commitment.jurors) if commitment.jurors else 0,
         evidence_count=len(commitment.evidence) if commitment.evidence else 0,
         category=commitment.category.value,
@@ -180,7 +191,7 @@ async def create_commitment(
     await db.commit()
     await db.refresh(commitment)
 
-    return commitment_to_response(commitment)
+    return commitment_to_response(commitment, author=current_user)
 
 
 @router.get("/{commitment_id}", response_model=CommitmentResponse)
