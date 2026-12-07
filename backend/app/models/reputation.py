@@ -13,6 +13,7 @@ class ReputationReason(str, enum.Enum):
     COMMITMENT_EXPIRED = "commitment_expired"
     JURY_ACCURATE = "jury_accurate"
     JURY_INACCURATE = "jury_inaccurate"
+    JURY_STAKE_SLASHED = "jury_stake_slashed"
 
 
 class ReputationEvent(Base):

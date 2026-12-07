@@ -46,6 +46,7 @@ export default function CommitmentDetailPage({
   // Jury pool state
   const [juryPool, setJuryPool] = useState<JuryPoolInfo | null>(null);
   const [joiningPool, setJoiningPool] = useState(false);
+  const [stakeAmount, setStakeAmount] = useState("0");
 
   // Vote results state
   const [voteResults, setVoteResults] = useState<Vote[]>([]);
@@ -350,8 +351,9 @@ export default function CommitmentDetailPage({
                   if (!user) return;
                   setJoiningPool(true);
                   try {
-                    const result = await joinJuryPool(id, user.token);
-                    setJuryPool({ ...juryPool, pool_size: result.pool_size, user_has_joined: true });
+                    await joinJuryPool(id, user.token, Number(stakeAmount) || 0);
+                    const refreshed = await getJuryPool(id, user.token);
+                    setJuryPool(refreshed);
                   } catch (err) {
                     setError(err instanceof Error ? err.message : "Failed to join pool");
                   } finally {
@@ -373,6 +375,27 @@ export default function CommitmentDetailPage({
               </span>
             )}
           </div>
+          {user && juryPool.eligible && !juryPool.user_has_joined && (
+            <div style={{ marginTop: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <label htmlFor="stake" style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
+                Reputation stake
+              </label>
+              <input
+                id="stake"
+                className="input"
+                type="number"
+                min={0}
+                max={juryPool.available_stake ?? 0}
+                step={1}
+                value={stakeAmount}
+                onChange={(e) => setStakeAmount(e.target.value)}
+                style={{ width: "90px" }}
+              />
+              <span style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
+                of {juryPool.available_stake ?? 0} available; an inaccurate ballot slashes it.
+              </span>
+            </div>
+          )}
         </div>
       )}
 

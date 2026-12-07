@@ -123,12 +123,18 @@ def create_civic(client: httpx.Client, resident: str, official: str, token: str)
     )
 
 
-def join_pool(client: httpx.Client, commitment_id: str, handles: list[str]) -> None:
+def join_pool(
+    client: httpx.Client,
+    commitment_id: str,
+    handles: list[str],
+    stakes: dict[str, float] | None = None,
+) -> None:
     for handle in handles:
         check(
             client.post(
                 f"{API}/commitments/{commitment_id}/jury-pool",
                 headers=headers(handle),
+                json={"stake_amount": (stakes or {}).get(handle, 0)},
             ),
             201,
             f"join pool as {handle}",
@@ -168,6 +174,12 @@ def main() -> None:
     official = next(h for h in users if "official" in h)
     jurors = sorted(h for h in users if "juror" in h)
     outsider = next(h for h in users if "outsider" in h)
+    # Give one juror reputation to bond; an inaccurate ballot should slash it.
+    with psycopg.connect(DB, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE users SET reputation_score = 10 WHERE handle = %s",
+            (jurors[2],),
+        )
     print(f"Seeded {len(users)} users; resident={resident} official={official}")
 
     with httpx.Client(timeout=90) as client:
@@ -190,7 +202,7 @@ def main() -> None:
             "fetch created commitment",
         )
 
-        join_pool(client, cid, jurors)
+        join_pool(client, cid, jurors, stakes={jurors[2]: 4})
 
         rejected = client.post(
             f"{API}/commitments/{cid}/jury-pool", headers=headers(outsider)
@@ -306,6 +318,21 @@ def main() -> None:
             raise Failure(f"official completion stats missing: {official_profile['stats']}")
         print("  verdict: MET; author + accountable official + juror identities present")
         print("  reputation: +5 credited to the official, not the resident")
+
+        with psycopg.connect(DB) as conn:
+            stake_row = conn.execute(
+                """
+                SELECT jp.stake_slashed, u.reputation_score
+                FROM jury_pools jp JOIN users u ON u.id = jp.user_id
+                WHERE jp.commitment_id = %s AND u.handle = %s
+                """,
+                (uuid.UUID(cid), jurors[2]),
+            ).fetchone()
+        if not stake_row or float(stake_row[0]) != 4:
+            raise Failure(f"inaccurate juror's 4-point bond was not slashed: {stake_row}")
+        if float(stake_row[1]) >= 0:
+            raise Failure(f"slashed juror score did not fall: {stake_row}")
+        print("  staking: inaccurate juror lost the 4-point reputation bond")
 
         # Saved
         check(

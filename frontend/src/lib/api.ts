@@ -673,6 +673,8 @@ export interface JuryPoolInfo {
   pool_size: number;
   target_size: number | null;
   user_has_joined: boolean;
+  user_staked_amount: number;
+  available_stake: number | null;
   eligible: boolean;
   reason: string | null;
 }
@@ -685,10 +687,18 @@ export async function updateMe(data: { ward?: string | null }, token: string) {
   return apiFetch<User>("/users/me", { method: "PATCH", body: data, token });
 }
 
-export async function joinJuryPool(commitmentId: string, token: string) {
-  return apiFetch<{ status: string; pool_size: number }>(`/commitments/${commitmentId}/jury-pool`, {
-    method: "POST",
-    token,
-  });
+export async function joinJuryPool(
+  commitmentId: string,
+  token: string,
+  stakeAmount = 0
+) {
+  return apiFetch<{ status: string; pool_size: number; staked_amount: number }>(
+    `/commitments/${commitmentId}/jury-pool`,
+    {
+      method: "POST",
+      body: { stake_amount: stakeAmount },
+      token,
+    }
+  );
 }
 

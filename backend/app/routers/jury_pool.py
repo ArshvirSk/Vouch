@@ -8,12 +8,17 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.database import get_db
 from app.auth import get_current_user, get_optional_user
 from app.models.user import User
-from app.models.commitment import Commitment, CommitmentCategory, JuryPool
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentStatus,
+    JuryPool,
+)
 
 router = APIRouter(prefix="/commitments", tags=["jury-pool"])
 
@@ -22,8 +27,16 @@ class JuryPoolResponse(BaseModel):
     pool_size: int
     target_size: int | None
     user_has_joined: bool
+    user_staked_amount: float = 0.0
+    available_stake: float | None = None
     eligible: bool = True
     reason: str | None = None
+
+
+class JuryPoolJoinRequest(BaseModel):
+    """Optional reputation bond reserved for the duration of the pool."""
+
+    stake_amount: float = Field(0.0, ge=0, le=100)
 
 
 def _ward_mismatch(commitment: Commitment, user: User) -> str | None:
@@ -40,6 +53,7 @@ def _ward_mismatch(commitment: Commitment, user: User) -> str | None:
 class JuryPoolJoinResponse(BaseModel):
     status: str
     pool_size: int
+    staked_amount: float = 0.0
 
 
 @router.get("/{commitment_id}/jury-pool", response_model=JuryPoolResponse)
@@ -62,21 +76,44 @@ async def get_jury_pool(
     pool_size = count_result.scalar() or 0
 
     joined = False
+    user_staked = 0.0
+    available_stake = None
     reason = None
     if current_user is not None:
         membership = await db.execute(
-            select(JuryPool.id).where(
+            select(JuryPool.staked_amount).where(
                 JuryPool.commitment_id == commitment_id,
                 JuryPool.user_id == current_user.id,
             )
         )
-        joined = membership.scalar_one_or_none() is not None
+        staked_row = membership.scalar_one_or_none()
+        joined = staked_row is not None
+        user_staked = float(staked_row or 0)
         reason = _ward_mismatch(commitment, current_user)
+
+        reserved_result = await db.execute(
+            select(func.coalesce(func.sum(JuryPool.staked_amount), 0))
+            .join(Commitment, Commitment.id == JuryPool.commitment_id)
+            .where(
+                JuryPool.user_id == current_user.id,
+                Commitment.status.in_([
+                    CommitmentStatus.OPEN,
+                    CommitmentStatus.EVIDENCE_SUBMITTED,
+                    CommitmentStatus.IN_VERIFICATION,
+                ]),
+            )
+        )
+        reserved = float(reserved_result.scalar() or 0)
+        available_stake = round(
+            max(0.0, float(current_user.reputation_score or 0) - reserved), 2
+        )
 
     return JuryPoolResponse(
         pool_size=pool_size,
         target_size=commitment.jury_pool_size,
         user_has_joined=joined,
+        user_staked_amount=user_staked,
+        available_stake=available_stake,
         eligible=reason is None,
         reason=reason,
     )
@@ -85,6 +122,7 @@ async def get_jury_pool(
 @router.post("/{commitment_id}/jury-pool", response_model=JuryPoolJoinResponse, status_code=status.HTTP_201_CREATED)
 async def join_jury_pool(
     commitment_id: uuid.UUID,
+    req: JuryPoolJoinRequest | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -113,11 +151,35 @@ async def join_jury_pool(
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="You have already joined this jury pool")
 
-    # Join pool
+    stake = float(req.stake_amount) if req else 0.0
+    if stake > 0:
+        reserved_result = await db.execute(
+            select(func.coalesce(func.sum(JuryPool.staked_amount), 0))
+            .join(Commitment, Commitment.id == JuryPool.commitment_id)
+            .where(
+                JuryPool.user_id == current_user.id,
+                Commitment.status.in_([
+                    CommitmentStatus.OPEN,
+                    CommitmentStatus.EVIDENCE_SUBMITTED,
+                    CommitmentStatus.IN_VERIFICATION,
+                ]),
+            )
+        )
+        reserved = float(reserved_result.scalar() or 0)
+        available = float(current_user.reputation_score or 0) - reserved
+        if stake > available:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    f"Stake {stake:g} exceeds available reputation "
+                    f"({max(0.0, available):.2f})."
+                ),
+            )
+
     pool_entry = JuryPool(
         commitment_id=commitment_id,
         user_id=current_user.id,
-        staked_amount=0.0,  # MVP: no actual staking yet
+        staked_amount=stake,
     )
     db.add(pool_entry)
     await db.commit()
@@ -128,4 +190,6 @@ async def join_jury_pool(
     )
     pool_size = count_result.scalar() or 0
 
-    return JuryPoolJoinResponse(status="joined", pool_size=pool_size)
+    return JuryPoolJoinResponse(
+        status="joined", pool_size=pool_size, staked_amount=stake
+    )

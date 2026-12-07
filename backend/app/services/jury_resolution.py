@@ -17,6 +17,7 @@ from app.models.commitment import (
     CommitmentCategory,
     CommitmentStatus,
     CommitmentJuror,
+    JuryPool,
 )
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
@@ -66,6 +67,19 @@ async def resolve_commitment(
 
     met_count = vote_counts.get(VoteChoice.MET, 0)
     broken_count = vote_counts.get(VoteChoice.BROKEN, 0)
+
+    # Release every bond at resolution; reserve the amounts so an inaccurate
+    # ballot can be slashed below. Stakes are an off-chain reputation bond.
+    pool_result = await db.execute(
+        select(JuryPool).where(JuryPool.commitment_id == commitment_id)
+    )
+    pool_entries = {p.user_id: p for p in pool_result.scalars().all()}
+    stakes = {
+        juror_id: float(entry.staked_amount or 0)
+        for juror_id, entry in pool_entries.items()
+    }
+    for entry in pool_entries.values():
+        entry.staked_amount = 0.0
 
     # Determine verdict — TRD §4.3
     # resolved_at is a naive-UTC column, so keep the datetime naive
@@ -179,6 +193,19 @@ async def resolve_commitment(
                 reason=ReputationReason.JURY_ACCURATE if is_accurate else ReputationReason.JURY_INACCURATE,
                 commitment_id=commitment_id,
             ))
+
+            # Slash an inaccurate juror's reputation bond.
+            stake = stakes.get(v.juror_id, 0.0)
+            if not is_accurate and stake > 0:
+                db.add(ReputationEvent(
+                    user_id=v.juror_id,
+                    delta=-stake,
+                    reason=ReputationReason.JURY_STAKE_SLASHED,
+                    commitment_id=commitment_id,
+                ))
+                entry = pool_entries.get(v.juror_id)
+                if entry is not None:
+                    entry.stake_slashed = stake
 
         # Notify the party whose promise was judged (submitter as fallback)
         from app.models.notification import Notification, NotificationType

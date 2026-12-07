@@ -14,6 +14,8 @@ class JuryPool(Base):
     commitment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("commitments.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     staked_amount: Mapped[float] = mapped_column(default=0.0)
+    # Reputation bond that was actually slashed at resolution (0 when released).
+    stake_slashed: Mapped[float] = mapped_column(default=0.0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=text("now()"),
