@@ -165,6 +165,30 @@ export async function listCommitments(params?: {
   );
 }
 
+// ─── Saved ────────────────────────────────────────
+
+export async function listSaved(token: string) {
+  return apiFetch<Commitment[]>("/saved", { token });
+}
+
+export async function getSavedStatus(commitmentId: string, token: string) {
+  return apiFetch<{ saved: boolean }>(`/saved/${commitmentId}`, { token });
+}
+
+export async function saveCommitment(commitmentId: string, token: string) {
+  return apiFetch<{ saved: boolean }>(`/saved/${commitmentId}`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function unsaveCommitment(commitmentId: string, token: string) {
+  return apiFetch<{ saved: boolean }>(`/saved/${commitmentId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
 // ─── Evidence ─────────────────────────────────────
 
 export interface Evidence {

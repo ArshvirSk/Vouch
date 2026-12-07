@@ -15,6 +15,7 @@ import { formatRelativeTime, formatDate, getStatusLabel, calcTimeProgress } from
 import { VoteButtons } from "@/components/VoteButtons";
 import { castVote } from "@/lib/api";
 import { CivicDetailPage } from "@/components/civic/CivicDetailPage";
+import { SaveButton } from "@/components/SaveButton";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
@@ -214,6 +215,7 @@ export default function CommitmentDetailPage({
             {commitment.title}
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <SaveButton commitmentId={commitment.id} />
             {commitment.is_public && (
               <span
                 style={{

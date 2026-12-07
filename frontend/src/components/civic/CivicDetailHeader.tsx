@@ -20,6 +20,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { Landmark, MapPin, Globe, Check, X, Scale, CalendarDays, Hourglass, Flag, Users } from "lucide-react";
 import type { Commitment, Evidence } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
+import { SaveButton } from "@/components/SaveButton";
 
 /** Unsplash URL → image evidence usable in the hero; text/link evidence can't render. */
 function isImageEvidence(ev: Evidence): boolean {
@@ -155,12 +156,15 @@ export function CivicDetailHeader({
           )}
         </div>
 
-        <span className={`verdict-badge ${commitment.status}`} style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-          {resolved ? (
-            commitment.status === "met" ? <Check size={15} /> : commitment.status === "broken" ? <X size={15} /> : <Scale size={15} />
-          ) : null}
-          {commitment.status === "met" ? "MET" : commitment.status === "broken" ? "BROKEN" : commitment.status === "disputed" ? "DISPUTED" : commitment.status === "in_verification" ? "IN VERIFICATION" : commitment.status === "expired" ? "EXPIRED" : commitment.status === "evidence_submitted" ? "AWAITING EVIDENCE" : "OPEN"}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <SaveButton commitmentId={commitment.id} />
+          <span className={`verdict-badge ${commitment.status}`} style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+            {resolved ? (
+              commitment.status === "met" ? <Check size={15} /> : commitment.status === "broken" ? <X size={15} /> : <Scale size={15} />
+            ) : null}
+            {commitment.status === "met" ? "MET" : commitment.status === "broken" ? "BROKEN" : commitment.status === "disputed" ? "DISPUTED" : commitment.status === "in_verification" ? "IN VERIFICATION" : commitment.status === "expired" ? "EXPIRED" : commitment.status === "evidence_submitted" ? "AWAITING EVIDENCE" : "OPEN"}
+          </span>
+        </div>
       </div>
 
       {/* ── Title + subtitle ─────────────────────────────────────── */}

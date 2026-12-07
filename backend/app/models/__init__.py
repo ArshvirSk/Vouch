@@ -6,6 +6,7 @@ from app.models.verdict_history import VerdictHistory
 from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.notification import Notification, NotificationType
 from app.models.report import Report
+from app.models.saved import SavedCommitment
 from app.models.dao import DaoProposal, DaoProposalStatus
 from app.models.source import (
     SourceDocument,
@@ -32,6 +33,7 @@ __all__ = [
     "Notification",
     "NotificationType",
     "Report",
+    "SavedCommitment",
     "SourceDocument",
     "SourceType",
     "SourceStatus",
