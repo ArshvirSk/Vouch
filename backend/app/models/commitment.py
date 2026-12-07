@@ -92,6 +92,7 @@ class Commitment(Base):
     # content-hashed original deadline.
     voting_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     appeal_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    appeal_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     onchain_tx_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     is_public: Mapped[bool] = mapped_column(default=False, server_default="false")
     jury_pool_size: Mapped[int | None] = mapped_column(nullable=True)

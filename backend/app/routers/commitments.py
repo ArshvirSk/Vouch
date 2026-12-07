@@ -59,6 +59,7 @@ def commitment_to_response(commitment: Commitment, *, author: User | None = None
         resolved_at=commitment.resolved_at,
         voting_ends_at=commitment.voting_ends_at,
         appeal_count=commitment.appeal_count,
+        appeal_reason=commitment.appeal_reason,
         is_public=commitment.is_public,
         jury_pool_size=commitment.jury_pool_size,
         author=UserPublic.model_validate(resolved_author) if resolved_author else None,
@@ -253,6 +254,7 @@ async def appeal_commitment(
     commitment.resolved_at = None
     commitment.voting_ends_at = now + timedelta(hours=get_settings().vote_window_hours)
     commitment.appeal_count += 1
+    commitment.appeal_reason = req.reason.strip()
 
     from app.models.notification import Notification, NotificationType
     for juror_id in juror_ids:

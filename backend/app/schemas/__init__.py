@@ -100,6 +100,7 @@ class CommitmentResponse(BaseModel):
     resolved_at: datetime | None
     voting_ends_at: datetime | None = None
     appeal_count: int = 0
+    appeal_reason: str | None = None
     is_public: bool = False
     jury_pool_size: int | None = None
     author: UserPublic | None = None

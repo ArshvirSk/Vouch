@@ -97,6 +97,7 @@ export interface Commitment {
   resolved_at: string | null;
   voting_ends_at?: string | null;
   appeal_count?: number;
+  appeal_reason?: string | null;
   onchain_tx_hash: string | null;
   is_public: boolean;
   jury_pool_size: number | null;
