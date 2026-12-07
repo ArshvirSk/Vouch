@@ -32,7 +32,7 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 | Commitments | Create, read and list commitments with states and deadlines | `backend/app/routers/commitments.py` |
 | Milestones | Add, delete, submit and verify milestones per commitment | `backend/app/routers/milestones.py` |
 | Evidence | Submit and list evidence attached to a commitment | `backend/app/routers/evidence.py` |
-| Juries | Ward-bound civic pools, cross-cluster bridging, one appeal per disputed verdict | `backend/app/routers/jury_pool.py`, `services/bridging.py` |
+| Juries | Ward-bound civic pools, cross-cluster bridging, one appeal per disputed verdict, slashable reputation bonds | `backend/app/routers/jury_pool.py`, `services/bridging.py` |
 | Verdicts | Verdict history per user and commitment | `backend/app/routers/verdict_history.py` |
 | Discovery | Server-side search, real My Commitments / My Activity pages | `frontend/src/app/explore`, `my-*` |
 | Saved | Durable per-user bookmarks | `backend/app/routers/saved.py` |
@@ -41,15 +41,17 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 | Sources | Source documents and public transcripts feeding commitments | `backend/app/routers/sources.py` |
 | DAO tracking | Proposals and conversion of a proposal into a source document | `backend/app/routers/dao.py` |
 | Area / civic view | Activity feed and ward-level views | `backend/app/routers/area.py` |
-| Reports & notifications | Report submission, in-app notifications with read state | `backend/app/routers/reports.py`, `notifications.py` |
+| Reports & notifications | Report submission, in-app notifications, and optional Resend/webhook delivery from an outbox | `backend/app/routers/reports.py`, `services/notification_delivery.py` |
 | Deadlines | Background workers for deadline checks and reputation recompute | `backend/app/jobs/` |
 | AI checks | Gemini evaluates falsifiability, extracts promises and flags contradictions (toggleable with `VOUCH_ENABLE_LLM_CHECK`) | `backend/app/services/` |
-| On-chain anchoring | `VouchAnchor` stores commitment-hash Merkle roots; `VouchReputation` stores EIP-191-signed scores with on-chain verification | `contracts/contracts/` |
+| On-chain anchoring | `VouchAnchor` stores commitment-hash Merkle roots; `VouchReputation` stores EIP-191-signed scores with on-chain verification; batch leaves are stored in Postgres and served as inclusion proofs | `contracts/contracts/`, `backend/app/routers/anchor.py` |
+| Operations | Request IDs and access logs, security headers, `/health` + `/ready`, per-IP rate limits, Docker images | `backend/app/middleware/` |
 | Frontend | Explore, create, commitment detail, profile, my-commitments, my-activity, saved, civic, nearby, vendors, partners, login | `frontend/src/app/` |
 
 ### Status / Roadmap
 
-- **Deployment is manual.** Contracts are Hardhat projects targeting Polygon Amoy; the repository ships no deployed addresses, so `REPUTATION_CONTRACT_ADDRESS` must be filled after you deploy.
+- **Contracts deploy manually.** Contracts are Hardhat projects targeting Polygon Amoy; the repository ships no deployed addresses, so `REPUTATION_CONTRACT_ADDRESS` must be filled after you deploy. The API and web app have production Dockerfiles and `docker-compose.prod.yml`.
+- **Reputation bonds are off-chain.** A juror reserves part of their reputation score; an inaccurate ballot writes a negative event. No token or custody is involved.
 - **Product docs are not in the repo.** `docs/` is gitignored upstream, so the PRD/TRD referenced by older documentation will not appear in a clone.
 - The DAO, civic and public-figure modes share the commitment primitive but are less exercised than personal accountability.
 - AI extraction quality is not measured; there is no evaluation set or report committed.
@@ -60,7 +62,7 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 Vouch/
 ├─ backend/                     # FastAPI
 │  ├─ app/
-│  │  ├─ main.py                # app + /health
+│  │  ├─ main.py                # app + /health + /ready + middleware
 │  │  ├─ routers/               # commitments, milestones, evidence, jury_pool, votes,
 │  │  │                         # verdict_history, sources, dao, area, reports,
 │  │  │                         # notifications, users, admin, auth
@@ -74,7 +76,8 @@ Vouch/
 │  └─ requirements.txt
 ├─ frontend/                    # Next.js App Router + Privy
 ├─ contracts/                   # Hardhat: VouchAnchor.sol, VouchReputation.sol, tests
-└─ docker-compose.yml           # Postgres 16 + Redis 7
+├─ docker-compose.yml           # Postgres 16 + Redis 7 (development)
+└─ docker-compose.prod.yml      # API + web + Postgres + Redis
 ```
 
 ```mermaid
@@ -142,6 +145,17 @@ npx hardhat test
 npx hardhat run scripts/deploy.cjs --network polygonAmoy
 ```
 
+### Production containers
+
+```bash
+POSTGRES_PASSWORD='change-me' \
+NEXT_PUBLIC_API_URL='https://api.example.com' \
+VOUCH_CORS_ORIGINS='https://app.example.com' \
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+The API container runs `alembic upgrade head` before starting. Set Privy, Gemini, Resend and chain keys through the environment (see `backend/.env.example`); do not bake secrets into the images.
+
 ### Environment variables
 
 `backend/.env` (all prefixed `VOUCH_` except the chain keys):
@@ -157,6 +171,11 @@ npx hardhat run scripts/deploy.cjs --network polygonAmoy
 | `VOUCH_DATABASE_URL` | `postgresql+asyncpg://…` |
 | `VOUCH_GEMINI_API_KEY` | AI checks |
 | `VOUCH_ENABLE_LLM_CHECK` | Turn the LLM checks on or off |
+| `VOUCH_RATE_LIMIT_PER_MINUTE` | Per-IP default request budget (default 120) |
+| `VOUCH_AUTH_RATE_LIMIT_PER_MINUTE` | Per-IP budget for `/auth` and `/reports` (default 10) |
+| `VOUCH_RESEND_API_KEY` | Optional Resend key for notification email |
+| `VOUCH_NOTIFICATION_FROM_EMAIL` | Verified sender for notification email |
+| `VOUCH_NOTIFICATION_WEBHOOK_URL` | Optional webhook for forwarding notifications |
 | `PRIVATE_KEY` | Backend signer for reputation attestations and anchoring |
 | `POLYGON_AMOY_RPC_URL` | RPC endpoint |
 | `REPUTATION_CONTRACT_ADDRESS` | Deployed `VouchReputation` address |
@@ -173,11 +192,13 @@ The API is grouped by router: commitments, milestones, evidence, jury pool, vote
 | GET | `/commitments`, `/commitments/{id}` | List and fetch |
 | POST | `/commitments/{id}/evidence` | Submit evidence |
 | GET | `/commitments/{id}/evidence` | Evidence list |
-| POST | `/commitments/{id}/jury-pool` | Join a jury |
+| POST | `/commitments/{id}/jury-pool` | Join a jury, optionally with a reputation stake |
 | GET | `/commitments/{id}/jury-pool` | Jury composition |
+| GET | `/commitments/{id}/anchor-proof` | Merkle inclusion proof for an anchored commitment |
 | POST/GET | `/commitments/{id}/milestones` | Milestone CRUD and submission |
 | POST | `/dao/proposals`, `GET /dao/proposals` | DAO tracking |
 | GET | `/area/activity`, `/area/wards` | Civic views |
+| GET | `/health`, `/ready` | Liveness and database readiness |
 
 ## Testing
 
@@ -186,7 +207,7 @@ cd backend
 pytest
 ```
 
-`backend/tests/` covers milestones, milestone persistence, sources, bridging and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions runs the backend suite and the frontend production build on every push and pull request.
+`backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npx hardhat test`). GitHub Actions runs the backend suite and the frontend production build on every push and pull request.
 
 ### Local end-to-end
 
