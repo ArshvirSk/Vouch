@@ -31,6 +31,8 @@ MIN_DISAGREEMENTS = _SETTINGS.bridging_min_disagreements
 DISAGREEMENT_MIN_WEEKS = _SETTINGS.bridging_disagreement_min_weeks
 FLAG_WINDOW_DAYS = _SETTINGS.bridging_flag_window_days
 FLAG_SAME_WINDOW_RATIO = _SETTINGS.bridging_flag_same_window_ratio
+MIN_CLUSTER_SIZE = _SETTINGS.bridging_min_cluster_size
+CLUSTER_COHESION_FLOOR = _SETTINGS.bridging_cluster_cohesion_floor
 
 
 @dataclass(frozen=True)
@@ -300,6 +302,21 @@ def _has_known_comparison(
     )
 
 
+def cluster_cohesion(
+    cluster: list[uuid.UUID],
+    matrix: dict[tuple[uuid.UUID, uuid.UUID], float | None],
+) -> float:
+    """Mean known pairwise agreement inside one cluster (0.0 if no pairs)."""
+    scores = [
+        matrix[(a, b)]
+        for a, b in combinations(cluster, 2)
+        if matrix.get((a, b)) is not None
+    ]
+    if not scores:
+        return 0.0
+    return sum(scores) / len(scores)  # type: ignore[arg-type]
+
+
 def _merge_unstable_clusters(
     clusters: list[list[uuid.UUID]],
     histories: dict[uuid.UUID, dict[uuid.UUID, VoteChoice]],
@@ -429,7 +446,12 @@ def evaluate_bridging(
         broken = sum(1 for j in cluster if vote_by_juror.get(j) == VoteChoice.BROKEN)
         abstain = len(cluster) - met - broken
         cluster_choice = "met" if met > broken else "broken" if broken > met else "split"
-        if cluster_choice == majority:
+        cohesion = cluster_cohesion(cluster, matrix)
+        supportable = (
+            len(cluster) >= MIN_CLUSTER_SIZE
+            and cohesion >= CLUSTER_COHESION_FLOOR
+        )
+        if supportable and cluster_choice == majority:
             supporting += 1
             supporting_indices.append(index)
         breakdown.append(
@@ -441,6 +463,8 @@ def evaluate_bridging(
                 "broken": broken,
                 "abstain": abstain,
                 "choice": cluster_choice,
+                "cohesion": round(cohesion, 4),
+                "supportable": supportable,
             }
         )
 

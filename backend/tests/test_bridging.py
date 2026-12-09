@@ -81,6 +81,32 @@ def test_unanimous_single_cluster_vote_is_disputed():
 
 
 def test_cross_cluster_agreement_is_verified():
+    E, F = uuid.uuid4(), uuid.uuid4()
+    histories = {
+        A: {C1: VoteChoice.MET, C2: VoteChoice.MET, C3: VoteChoice.MET},
+        B: {C1: VoteChoice.MET, C2: VoteChoice.MET, C3: VoteChoice.MET},
+        E: {C1: VoteChoice.MET, C2: VoteChoice.MET, C3: VoteChoice.MET},
+        C: {C1: VoteChoice.BROKEN, C2: VoteChoice.BROKEN, C3: VoteChoice.BROKEN},
+        D: {C1: VoteChoice.BROKEN, C2: VoteChoice.BROKEN, C3: VoteChoice.BROKEN},
+        F: {C1: VoteChoice.BROKEN, C2: VoteChoice.BROKEN, C3: VoteChoice.BROKEN},
+    }
+    votes = [
+        (A, VoteChoice.MET),
+        (B, VoteChoice.MET),
+        (E, VoteChoice.MET),
+        (C, VoteChoice.MET),
+        (D, VoteChoice.MET),
+        (F, VoteChoice.MET),
+    ]
+    result = evaluate_bridging(votes, histories, category="civic")
+    assert result.applied is True
+    assert result.verdict == "met"
+    assert result.cluster_count == 2
+    assert result.winning_clusters == 2
+    assert result.reason is None
+
+
+def test_two_member_cluster_cannot_support_a_verdict():
     histories = {
         A: {C1: VoteChoice.MET, C2: VoteChoice.MET, C3: VoteChoice.MET},
         B: {C1: VoteChoice.MET, C2: VoteChoice.MET, C3: VoteChoice.MET},
@@ -89,11 +115,44 @@ def test_cross_cluster_agreement_is_verified():
     }
     votes = [(A, VoteChoice.MET), (B, VoteChoice.MET), (C, VoteChoice.MET), (D, VoteChoice.MET)]
     result = evaluate_bridging(votes, histories, category="civic")
-    assert result.applied is True
-    assert result.verdict == "met"
     assert result.cluster_count == 2
-    assert result.winning_clusters == 2
-    assert result.reason is None
+    assert result.winning_clusters == 0
+    assert result.verdict == "disputed"
+    assert all(cluster["supportable"] is False for cluster in result.clusters)
+
+
+def test_low_cohesion_cluster_cannot_support_a_verdict():
+    # Three hundred-ballot histories with pair agreements 0.69 / 0.66 / 0.65:
+    # average linkage merges them (0.655 after the first merge) but the mean
+    # within-cluster agreement of 0.667 is below the 0.70 floor.
+    ballots = [uuid.uuid4() for _ in range(100)]
+    a_history: dict[uuid.UUID, VoteChoice] = {}
+    b_history: dict[uuid.UUID, VoteChoice] = {}
+    c_history: dict[uuid.UUID, VoteChoice] = {}
+    for index, ballot in enumerate(ballots):
+        if index < 50:  # all agree
+            a_vote = b_vote = c_vote = VoteChoice.MET
+        elif index < 69:  # A = B != C
+            a_vote, b_vote, c_vote = VoteChoice.MET, VoteChoice.MET, VoteChoice.BROKEN
+        elif index < 85:  # A = C != B
+            a_vote, b_vote, c_vote = VoteChoice.MET, VoteChoice.BROKEN, VoteChoice.MET
+        else:  # B = C != A
+            a_vote, b_vote, c_vote = VoteChoice.BROKEN, VoteChoice.MET, VoteChoice.MET
+        a_history[ballot] = a_vote
+        b_history[ballot] = b_vote
+        c_history[ballot] = c_vote
+
+    result = evaluate_bridging(
+        [(A, VoteChoice.MET), (B, VoteChoice.MET), (C, VoteChoice.MET)],
+        {A: a_history, B: b_history, C: c_history},
+        category="civic",
+    )
+    assert result.cluster_count == 1
+    assert result.clusters[0]["size"] == 3
+    assert result.clusters[0]["cohesion"] < 0.70
+    assert result.clusters[0]["supportable"] is False
+    assert result.winning_clusters == 0
+    assert result.verdict == "disputed"
 
 
 def test_cold_start_falls_back_to_majority():

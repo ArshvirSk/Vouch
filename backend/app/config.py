@@ -78,6 +78,18 @@ class Settings(BaseSettings):
     # Changing these without re-running the benchmark risks merging blocs.
     bridging_agreement_threshold: float = 0.65
     bridging_min_shared_ballots: int = 3
+    # A cluster supports a verdict only when it has at least three members and
+    # its mean within-cluster pairwise agreement clears this floor. Chosen
+    # from the 40-seed benchmark at 50% coverage (scripts/
+    # bridging_bench_results.txt): 0.70 keeps every clean world at full
+    # support except 3-member blocs (size3 0.82 of 0.95) and cuts noise30
+    # support from 0.40 to 0.10 of datasets. 0.80 starts rejecting the clean
+    # baseline (0.93) and size3 (0.68); 0.85 drops the baseline to 0.60.
+    # Swing-only support falls from 0.10 to 0.03 of datasets at 50% coverage
+    # for every floor from 0.60 to 0.80, so the size rule does most of that
+    # work.
+    bridging_min_cluster_size: int = 3
+    bridging_cluster_cohesion_floor: float = 0.70
 
     # Anti-sybil guards. Eligibility keeps fresh or low-reputation accounts out
     # of cross-cluster verification. Disagreement evidence is only counted on

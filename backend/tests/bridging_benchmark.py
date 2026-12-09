@@ -207,6 +207,122 @@ def score(dataset: Dataset, *, threshold: float, min_shared: int) -> float:
     return adjusted_rand_index(truth, predicted)
 
 
+def _cluster_context(dataset: Dataset, *, threshold: float, min_shared: int):
+    from app.services.bridging import cluster_cohesion
+
+    histories = build_histories(dataset.rows)
+    matrix = build_similarity_matrix(
+        histories, dataset.jurors, min_shared=min_shared
+    )
+    clusters = cluster_jurors(dataset.jurors, matrix, threshold=threshold)
+    votes = {juror: vote for juror, _commitment, vote in dataset.rows}
+    met = sum(1 for vote in votes.values() if vote == VoteChoice.MET)
+    broken = sum(1 for vote in votes.values() if vote == VoteChoice.BROKEN)
+    majority = "met" if met > broken else "broken" if broken > met else None
+    return matrix, clusters, votes, majority, cluster_cohesion
+
+
+def genuine_support(
+    dataset: Dataset,
+    *,
+    threshold: float,
+    min_shared: int,
+    floor: float,
+    min_size: int = 3,
+) -> tuple[int, int]:
+    """Pure-group clusters that back the majority, before and after gating.
+
+    A cluster is pure when every member has the same planted truth label and
+    none is a swing juror. These are the blocs the gate must keep.
+    """
+    matrix, clusters, votes, majority, cohesion_of = _cluster_context(
+        dataset, threshold=threshold, min_shared=min_shared
+    )
+    if majority is None:
+        return 0, 0
+    before = after = 0
+    for cluster in clusters:
+        if len(cluster) < 2:
+            continue
+        labels = {dataset.truth.get(juror) for juror in cluster}
+        if len(labels) != 1 or SWING_GROUP in labels:
+            continue
+        met = sum(1 for j in cluster if votes.get(j) == VoteChoice.MET)
+        broken = sum(1 for j in cluster if votes.get(j) == VoteChoice.BROKEN)
+        choice = "met" if met > broken else "broken" if broken > met else None
+        if choice != majority:
+            continue
+        before += 1
+        if len(cluster) >= min_size and cohesion_of(cluster, matrix) >= floor:
+            after += 1
+    return before, after
+
+
+def swing_only_support(
+    dataset: Dataset,
+    *,
+    threshold: float,
+    min_shared: int,
+    floor: float,
+    min_size: int = 3,
+) -> tuple[bool, bool, int]:
+    """Whether a swing-only cluster would count as verdict support.
+
+    Returns ``(before, after, swing_clusters)``. ``before`` is true when a
+    cluster made only of swing jurors has at least two members and backs the
+    majority. ``after`` also requires the size and cohesion gate. A cluster of
+    random 50/50 voters has low internal agreement, so the gate should reject
+    it.
+    """
+    from app.services.bridging import cluster_cohesion
+
+    histories = build_histories(dataset.rows)
+    matrix = build_similarity_matrix(
+        histories, dataset.jurors, min_shared=min_shared
+    )
+    clusters = cluster_jurors(dataset.jurors, matrix, threshold=threshold)
+
+    votes = {
+        juror: vote for juror, _commitment, vote in dataset.rows
+    }
+    met = sum(1 for vote in votes.values() if vote == VoteChoice.MET)
+    broken = sum(1 for vote in votes.values() if vote == VoteChoice.BROKEN)
+    majority = "met" if met > broken else "broken" if broken > met else None
+    if majority is None:
+        return False, False, 0
+
+    before = after = False
+    swing_clusters = 0
+    for cluster in clusters:
+        if len(cluster) < 2:
+            continue
+        if not all(juror in dataset.swing_jurors for juror in cluster):
+            continue
+        swing_clusters += 1
+        cluster_met = sum(
+            1 for juror in cluster if votes.get(juror) == VoteChoice.MET
+        )
+        cluster_broken = sum(
+            1 for juror in cluster if votes.get(juror) == VoteChoice.BROKEN
+        )
+        choice = (
+            "met"
+            if cluster_met > cluster_broken
+            else "broken"
+            if cluster_broken > cluster_met
+            else None
+        )
+        if choice != majority:
+            continue
+        before = True
+        if (
+            len(cluster) >= min_size
+            and cluster_cohesion(cluster, matrix) >= floor
+        ):
+            after = True
+    return before, after, swing_clusters
+
+
 def metrics(
     dataset: Dataset, *, threshold: float, min_shared: int
 ) -> tuple[float, float, float]:
