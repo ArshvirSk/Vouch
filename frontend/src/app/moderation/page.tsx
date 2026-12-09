@@ -12,9 +12,11 @@ import {
   listReports,
   resolveReport,
   resolveBridgingFlag,
+  getBridgingMetrics,
   type SourceDocument,
   type ContradictionFlag,
   type ReportItem,
+  type BridgingMetrics,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/utils";
@@ -28,6 +30,7 @@ export default function ModerationPage() {
   const [sources, setSources] = useState<SourceDocument[]>([]);
   const [contradictions, setContradictions] = useState<ContradictionFlag[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [metrics, setMetrics] = useState<BridgingMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -52,6 +55,12 @@ export default function ModerationPage() {
       setError(err instanceof Error ? err.message : "Could not load the moderation queue");
     } finally {
       setLoading(false);
+    }
+    try {
+      setMetrics(await getBridgingMetrics(user.token));
+    } catch {
+      // Non-moderator or metrics unavailable: the queue still loads.
+      setMetrics(null);
     }
   }, [user]);
 
@@ -91,6 +100,31 @@ export default function ModerationPage() {
         </div>
       ) : (
         <>
+          {metrics && (
+            <div className="card" style={{ padding: "18px", marginBottom: "18px" }}>
+              <div style={{ fontWeight: 600, marginBottom: "10px" }}>Bridging metrics</div>
+              <div style={{ display: "flex", gap: "28px", flexWrap: "wrap", fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
+                <div>
+                  Civic verdicts: <strong style={{ color: "var(--text-primary)" }}>{metrics.civic_verdicts}</strong>
+                </div>
+                <div>
+                  Bridging applied: <strong style={{ color: "var(--text-primary)" }}>{metrics.bridging_applied_pct}%</strong>
+                  {" "}({metrics.bridging_applied})
+                </div>
+                <div>
+                  Avg ballots per juror: <strong style={{ color: "var(--text-primary)" }}>{metrics.average_ballots_per_juror}</strong>
+                </div>
+              </div>
+              <div style={{ marginTop: "10px", fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
+                Eligible for clustering per ward:{" "}
+                {metrics.eligible_jurors_by_ward.length === 0
+                  ? "none"
+                  : metrics.eligible_jurors_by_ward
+                      .map((w) => `${w.ward}: ${w.eligible_jurors}`)
+                      .join(" · ")}
+              </div>
+            </div>
+          )}
           <div className="status-strip" style={{ marginBottom: "20px" }}>
             <button
               className={`status-tab ${tab === "sources" ? "active" : ""}`}

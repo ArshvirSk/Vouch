@@ -293,6 +293,18 @@ export async function listReports(token: string) {
   return apiFetch<ReportItem[]>("/reports", { token });
 }
 
+export interface BridgingMetrics {
+  civic_verdicts: number;
+  bridging_applied: number;
+  bridging_applied_pct: number;
+  average_ballots_per_juror: number;
+  eligible_jurors_by_ward: { ward: string; eligible_jurors: number }[];
+}
+
+export async function getBridgingMetrics(token: string) {
+  return apiFetch<BridgingMetrics>("/admin/bridging-metrics", { token });
+}
+
 export async function resolveBridgingFlag(
   flagId: string,
   action: "clear" | "confirm_sybil" | "suspend_accounts",
