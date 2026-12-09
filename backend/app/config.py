@@ -69,14 +69,18 @@ class Settings(BaseSettings):
     contradiction_ledger_size: int = 100
 
     # Bridging defaults from backend/scripts/bridging_bench.py: 7 worlds x
-    # coverage 10/25/50/70%, 20 seeds, N=30. The worst-case score over worlds
-    # at coverage >=25% picks threshold 0.65 / min_shared 3 (0.046); 0.60/3
-    # scores 0.041 and 0.55/3 scores 0.040. 0.65 wins because the 30%-noise
-    # world loses less: its 25%-coverage mean is 0.05 versus 0.04/0.03. The
-    # 10% world is a cold-start floor (<=3 ballots per juror), so min_shared
-    # 4-6 are identical there by arithmetic; it cannot pick the defaults.
+    # coverage 10/25/50/70%, 40 seeds, N=30. Selection rule: mean ARI over
+    # every world except the held-out noise30 world, at 50% coverage. The
+    # leader is 0.60/5 (0.769); 0.60/2 is 0.769, 0.60/3 is 0.767 and the
+    # margin is 0.001-0.002 against a paired seed std of 0.064, so the top
+    # of the table is a statistical tie. We take 0.60/3 because at 25%
+    # coverage (<=8 ballots per juror) min_shared 4-6 leave 57-94% of jurors
+    # unclustered and drop the mean ARI to 0.01-0.15, while min_shared 3
+    # keeps 0.31. noise30 at 50% scores 0.133 (0.60/2: 0.144, 0.65/3:
+    # 0.110). The 10% world is a cold-start floor: <=3 ballots per juror, so
+    # min_shared 4-6 are identical there by arithmetic.
     # Changing these without re-running the benchmark risks merging blocs.
-    bridging_agreement_threshold: float = 0.65
+    bridging_agreement_threshold: float = 0.60
     bridging_min_shared_ballots: int = 3
     # A cluster supports a verdict only when it has at least three members and
     # its mean within-cluster pairwise agreement clears this floor. Chosen
