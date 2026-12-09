@@ -36,7 +36,13 @@ def _sqlite_compat():
     yield
 
 
-from app.models.commitment import Commitment, CommitmentJuror, CommitmentStatus
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentJuror,
+    CommitmentStatus,
+    JuryPool,
+)
 from app.models.user import User
 from app.routers import jury_invite
 from app.routers.votes import cast_vote
@@ -60,7 +66,10 @@ async def seeded(db):
     j1 = User(handle=f"j{uuid.uuid4().hex[:8]}", email=f"j{uuid.uuid4().hex[:6]}@t.dev")
     j2 = User(handle=f"k{uuid.uuid4().hex[:8]}", email=f"k{uuid.uuid4().hex[:6]}@t.dev")
     outsider = User(handle=f"o{uuid.uuid4().hex[:8]}", email=f"o{uuid.uuid4().hex[:6]}@t.dev")
-    db.add_all([author, j1, j2, outsider])
+    second_outsider = User(
+        handle=f"p{uuid.uuid4().hex[:8]}", email=f"p{uuid.uuid4().hex[:6]}@t.dev"
+    )
+    db.add_all([author, j1, j2, outsider, second_outsider])
     await db.flush()
 
     commitment = Commitment(
@@ -83,6 +92,7 @@ async def seeded(db):
         "j1": j1,
         "j2": j2,
         "outsider": outsider,
+        "second_outsider": second_outsider,
         "commitment": commitment,
     }
 
@@ -145,6 +155,61 @@ async def test_decline_allows_replacement_invite(db, seeded):
         d["commitment"].id, db=db, current_user=d["outsider"]
     )
     assert replacement["invite_status"] == "pending"
+
+    with pytest.raises(HTTPException) as exc:
+        await jury_invite.invite_replacement(
+            d["commitment"].id,
+            jury_invite.ReplacementInviteRequest(handle=d["second_outsider"].handle),
+            db=db,
+            current_user=d["author"],
+        )
+    assert exc.value.status_code == 409
+    assert "one replacement" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_civic_replacement_comes_from_the_system_pool(db, seeded):
+    d = seeded
+    civic = Commitment(
+        author_id=d["author"].id,
+        title="Fix the ward drain",
+        measurable_condition="Drain cleared and verified with photos",
+        deadline=datetime.now(timezone.utc) + timedelta(days=30),
+        content_hash="civic-hash",
+        status=CommitmentStatus.IN_VERIFICATION,
+        category=CommitmentCategory.CIVIC,
+        is_public=True,
+        jury_pool_size=3,
+        ward="Ward 5",
+    )
+    d["outsider"].ward = "Ward 5"
+    db.add(civic)
+    await db.flush()
+    db.add_all([
+        CommitmentJuror(commitment_id=civic.id, juror_id=d["j1"].id),
+        CommitmentJuror(commitment_id=civic.id, juror_id=d["j2"].id),
+        JuryPool(commitment_id=civic.id, user_id=d["outsider"].id),
+    ])
+    await db.commit()
+
+    await jury_invite.respond_to_invite(
+        civic.id,
+        jury_invite.InviteResponseRequest(decision="declined"),
+        db=db,
+        current_user=d["j1"],
+    )
+    result = await jury_invite.invite_replacement(
+        civic.id,
+        jury_invite.ReplacementInviteRequest(),
+        db=db,
+        current_user=d["author"],
+    )
+    assert result["status"] == "invited"
+    assert result["source"] == "pool"
+    assert result["handle"] == d["outsider"].handle
+
+    refreshed = await db.get(Commitment, civic.id)
+    assert refreshed.replacement_count == 1
 
 
 @pytest.mark.asyncio

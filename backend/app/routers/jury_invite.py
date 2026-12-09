@@ -12,13 +12,16 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models.commitment import (
     Commitment,
+    CommitmentCategory,
     CommitmentJuror,
     CommitmentStatus,
+    JuryPool,
 )
 from app.models.notification import Notification, NotificationType
 from app.models.user import User
 from app.models.vote import Vote
 from app.services.jury_resolution import resolve_commitment
+from app.services.jury_weighting import juror_weight, weighted_pick_without_replacement
 
 router = APIRouter(prefix="/commitments", tags=["jury-invite"])
 
@@ -35,7 +38,9 @@ class InviteResponseRequest(BaseModel):
 
 
 class ReplacementInviteRequest(BaseModel):
-    handle: str = Field(..., min_length=3, max_length=30)
+    # Private commitments name a replacement. Civic commitments draw one from
+    # the system jury pool and may omit the handle.
+    handle: str | None = Field(default=None, min_length=3, max_length=30)
 
 
 async def _get_invite(db: AsyncSession, commitment_id: uuid.UUID, user_id: uuid.UUID) -> CommitmentJuror:
@@ -132,8 +137,11 @@ async def invite_replacement(
         raise HTTPException(status_code=403, detail="Only the commitment author can invite a replacement")
     if commitment.status in RESOLVED:
         raise HTTPException(status_code=409, detail="This commitment is already resolved")
-    if commitment.is_public:
-        raise HTTPException(status_code=400, detail="Public juries are filled from the pool, not by manual invite")
+    if (commitment.replacement_count or 0) >= 1:
+        raise HTTPException(
+            status_code=409,
+            detail="This commitment already used its one replacement invite",
+        )
 
     invites = list((await db.execute(
         select(CommitmentJuror).where(CommitmentJuror.commitment_id == commitment_id)
@@ -143,10 +151,63 @@ async def invite_replacement(
     if len([i for i in invites if i.invite_status != "declined"]) >= 5:
         raise HTTPException(status_code=409, detail="This jury already has 5 active jurors")
 
-    result = await db.execute(select(User).where(User.handle == req.handle))
-    replacement = result.scalar_one_or_none()
+    replacement: User | None = None
+    if commitment.category == CommitmentCategory.CIVIC:
+        if not req.handle:
+            pool_stmt = (
+                select(JuryPool, User)
+                .join(User, User.id == JuryPool.user_id)
+                .where(JuryPool.commitment_id == commitment_id)
+            )
+            pool_rows = (await db.execute(pool_stmt)).all()
+            if commitment.ward:
+                wanted = commitment.ward.strip().lower()
+                pool_rows = [
+                    (entry, user)
+                    for entry, user in pool_rows
+                    if user.ward and user.ward.strip().lower() == wanted
+                ]
+            invited_ids = {i.juror_id for i in invites}
+            pool_rows = [
+                (entry, user)
+                for entry, user in pool_rows
+                if user.id not in invited_ids and user.id != current_user.id
+            ]
+            if not pool_rows:
+                raise HTTPException(
+                    status_code=409,
+                    detail="No eligible system pool member is available for this civic jury",
+                )
+            entries = [entry for entry, _ in pool_rows]
+            weights = [
+                juror_weight(
+                    max(0.0, float(entry.staked_amount or 0)),
+                    float(user.reputation_score or 0),
+                )
+                for entry, user in pool_rows
+            ]
+            chosen_entry = weighted_pick_without_replacement(entries, weights, 1)[0]
+            replacement = next(
+                user for entry, user in pool_rows if entry.id == chosen_entry.id
+            )
+        else:
+            result = await db.execute(select(User).where(User.handle == req.handle))
+            replacement = result.scalar_one_or_none()
+    else:
+        if commitment.is_public:
+            raise HTTPException(
+                status_code=400,
+                detail="Public juries are filled from the pool, not by manual invite",
+            )
+        if req.handle:
+            result = await db.execute(select(User).where(User.handle == req.handle))
+            replacement = result.scalar_one_or_none()
+
     if replacement is None:
-        raise HTTPException(status_code=404, detail=f"User '@{req.handle}' not found")
+        raise HTTPException(
+            status_code=404,
+            detail=f"User '@{req.handle}' not found" if req.handle else "No replacement found",
+        )
     if replacement.id == current_user.id:
         raise HTTPException(status_code=422, detail="You cannot invite yourself")
     if any(i.juror_id == replacement.id for i in invites):
@@ -157,6 +218,7 @@ async def invite_replacement(
         juror_id=replacement.id,
         invite_status="pending",
     ))
+    commitment.replacement_count = (commitment.replacement_count or 0) + 1
     db.add(Notification(
         user_id=replacement.id,
         type=NotificationType.INVITE,
@@ -164,4 +226,4 @@ async def invite_replacement(
         link=f"/commitment/{commitment_id}",
     ))
     await db.commit()
-    return {"status": "invited", "handle": replacement.handle}
+    return {"status": "invited", "handle": replacement.handle, "source": "pool" if commitment.category == CommitmentCategory.CIVIC else "manual"}
