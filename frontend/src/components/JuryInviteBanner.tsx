@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { respondToJuryInvite, type JuryInvite } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 export function JuryInviteBanner({
   commitmentId,
@@ -15,6 +16,7 @@ export function JuryInviteBanner({
   token: string;
   onUpdated: (status: "accepted" | "declined") => void;
 }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState<"accepted" | "declined" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,9 +49,9 @@ export function JuryInviteBanner({
       }}
     >
       <div style={{ flex: 1, minWidth: "220px" }}>
-        <div style={{ fontWeight: 700, marginBottom: "2px" }}>Jury invite</div>
+        <div style={{ fontWeight: 700, marginBottom: "2px" }}>{t("invite.title")}</div>
         <div style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)" }}>
-          Accept to join this jury. Only accepted jurors can vote.
+          {t("invite.help")}
         </div>
         {error && (
           <div style={{ color: "var(--accent-broken)", fontSize: "var(--font-caption)", marginTop: "4px" }}>
@@ -63,7 +65,7 @@ export function JuryInviteBanner({
         onClick={() => respond("accepted")}
         style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
       >
-        <Check size={15} /> {busy === "accepted" ? "Accepting..." : "Accept"}
+        <Check size={15} /> {busy === "accepted" ? "..." : t("invite.accept")}
       </button>
       <button
         className="btn btn-outline"
@@ -71,7 +73,7 @@ export function JuryInviteBanner({
         onClick={() => respond("declined")}
         style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
       >
-        <X size={15} /> {busy === "declined" ? "Declining..." : "Decline"}
+        <X size={15} /> {busy === "declined" ? "..." : t("invite.decline")}
       </button>
     </div>
   );

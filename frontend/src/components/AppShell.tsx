@@ -27,27 +27,38 @@ import {
   Vote,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { useI18n, type Locale, type MessageKey } from "@/lib/i18n";
+import type { ComponentType } from "react";
+
+type NavItem = {
+  href: string;
+  labelKey: MessageKey;
+  icon: ComponentType<{ size?: number }>;
+  exact?: boolean;
+  chevron?: boolean;
+};
 import { NotificationBell } from "./NotificationBell";
 
-const NAV_MAIN = [
-  { href: "/", label: "Home", icon: Home, exact: true },
-  { href: "/civic", label: "Civic", icon: Landmark, chevron: true },
-  { href: "/vendors", label: "Vendors", icon: Briefcase, chevron: true },
-  { href: "/nearby", label: "Nearby", icon: MapPin },
+const NAV_MAIN: NavItem[] = [
+  { href: "/", labelKey: "shell.home", icon: Home, exact: true },
+  { href: "/civic", labelKey: "shell.civic", icon: Landmark, chevron: true },
+  { href: "/vendors", labelKey: "shell.vendors", icon: Briefcase, chevron: true },
+  { href: "/nearby", labelKey: "shell.nearby", icon: MapPin },
 ];
 
-const NAV_SECONDARY = [
-  { href: "/my-commitments", label: "My Commitments", icon: CheckCircle },
-  { href: "/my-activity", label: "My Activity", icon: BarChart3 },
-  { href: "/saved", label: "Saved", icon: Bookmark },
-  { href: "/dao", label: "DAO", icon: Vote },
-  { href: "/moderation", label: "Moderation", icon: ShieldCheck },
+const NAV_SECONDARY: NavItem[] = [
+  { href: "/my-commitments", labelKey: "shell.myCommitments", icon: CheckCircle },
+  { href: "/my-activity", labelKey: "shell.myActivity", icon: BarChart3 },
+  { href: "/saved", labelKey: "shell.saved", icon: Bookmark },
+  { href: "/dao", labelKey: "shell.dao", icon: Vote },
+  { href: "/moderation", labelKey: "shell.moderation", icon: ShieldCheck },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, login, logout, isAuthenticated } = useAuth();
+  const { locale, setLocale, t } = useI18n();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // "/" focuses search
@@ -73,7 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <a href="#main-content" className="skip-link">
-        Skip to content
+        {t("shell.skip")}
       </a>
       <aside className="sidebar" aria-label="Primary navigation">
         <Link href="/" className="sidebar-brand">
@@ -89,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="sidebar-item-icon">
               <item.icon size={18} />
             </span>
-            {item.label}
+            {t(item.labelKey)}
             {item.chevron && (
               <span className="sidebar-item-chevron">
                 <ChevronRight size={15} />
@@ -109,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="sidebar-item-icon">
               <item.icon size={18} />
             </span>
-            {item.label}
+            {t(item.labelKey)}
           </Link>
         ))}
 
@@ -119,10 +130,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Star size={16} />
           </div>
           <div className="sidebar-promo-title">
-            Build a more accountable India
+            {t("shell.promoTitle")}
           </div>
           <div className="sidebar-promo-sub">
-            Track. Verify. Make promises count.
+            {t("shell.promoSub")}
           </div>
           <svg
             className="sidebar-promo-wave"
@@ -162,8 +173,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <input
               id="topbar-search-input"
               type="search"
-              aria-label="Search promises, people, or services"
-              placeholder="Search promises, people, or services..."
+              aria-label={t("shell.search")}
+              placeholder={`${t("shell.search")}...`}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && e.currentTarget.value.trim()) {
                   router.push(`/explore?q=${encodeURIComponent(e.currentTarget.value.trim())}`);
@@ -182,7 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 fontSize: "var(--font-body)",
               }}
             >
-              Explore
+              {t("shell.explore")}
             </Link>
             <NotificationBell />
             <Link
@@ -190,8 +201,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="btn btn-primary"
               style={{ padding: "8px 18px", fontSize: "var(--font-caption)" }}
             >
-              + New Commitment
+              {t("shell.newCommitment")}
             </Link>
+
+            <select
+              aria-label="Language"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+              style={{
+                background: "var(--bg-surface-raised)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border-subtle)",
+                borderRadius: "8px",
+                padding: "6px 8px",
+                fontSize: "var(--font-caption)",
+              }}
+            >
+              <option value="en">EN</option>
+              <option value="hi">हिंदी</option>
+              <option value="mr">मराठी</option>
+            </select>
 
             {isAuthenticated ? (
               <div style={{ position: "relative" }}>
@@ -228,7 +257,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className="sidebar-item"
                       style={{ fontSize: "var(--font-caption)" }}
                     >
-                      Profile
+                      {t("shell.profile")}
                     </Link>
                     <button
                       onClick={() => {
@@ -238,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className="sidebar-item"
                       style={{ fontSize: "var(--font-caption)", color: "var(--accent-broken)" }}
                     >
-                      Log out
+                      {t("shell.logout")}
                     </button>
                   </div>
                 )}
@@ -249,7 +278,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="btn btn-primary"
                 style={{ padding: "8px 18px", fontSize: "var(--font-caption)" }}
               >
-                Sign In
+                {t("shell.signIn")}
               </button>
             )}
           </div>

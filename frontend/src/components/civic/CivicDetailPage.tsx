@@ -20,6 +20,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { BridgingData, Commitment, Evidence, Vote, VerdictHistoryData } from "@/lib/api";
 import { getVerdictHistory } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { CivicDetailHeader } from "./CivicDetailHeader";
 import { AppealBox } from "@/components/AppealBox";
 import { MilestonesPanel } from "@/components/MilestonesPanel";
@@ -32,12 +33,12 @@ export interface CivicCounts {
 }
 
 const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "news", label: "News & Updates" },
-  { key: "evidence", label: "Evidence" },
-  { key: "discussion", label: "Discussion" },
-  { key: "jurors", label: "Jurors" },
-  { key: "related", label: "Related" },
+  { key: "overview", labelKey: "commitment.overview" },
+  { key: "news", labelKey: "commitment.news" },
+  { key: "evidence", labelKey: "commitment.evidenceTab" },
+  { key: "discussion", labelKey: "commitment.discussion" },
+  { key: "jurors", labelKey: "commitment.jurors" },
+  { key: "related", labelKey: "commitment.related" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -55,6 +56,7 @@ export function CivicDetailPage({
   bridging: BridgingData | null;
   counts: CivicCounts;
 }) {
+  const { t: translate } = useI18n();
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
 
   const tabCount = (key: TabKey): number | null => {
@@ -138,7 +140,7 @@ export function CivicDetailPage({
                   marginBottom: "-1px",
                 }}
               >
-                {t.label}
+                {translate(t.labelKey)}
                 {n != null && n > 0 ? ` (${n})` : ""}
               </button>
             );
@@ -214,12 +216,13 @@ function OverviewPanel({
 }
 
 function BridgingBanner({ result }: { result: NonNullable<BridgingData["latest"]> }) {
+  const { t } = useI18n();
   const disputed = result.verdict === "disputed";
   const label = !result.applied
-    ? "Majority verdict — bridging not applied (cold start)"
+    ? t("commitment.coldStart")
     : disputed
-      ? "Disputed: groups disagree"
-      : `Agreed across ${result.winning_clusters} groups`;
+      ? t("commitment.disputedGroups")
+      : t("commitment.agreed", { n: result.winning_clusters });
 
   return (
     <div

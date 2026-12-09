@@ -7,6 +7,7 @@
  */
 
 import { Check, X, Minus } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 interface VoteButtonsProps {
   onVote: (choice: "met" | "broken" | "abstain") => void;
@@ -14,6 +15,7 @@ interface VoteButtonsProps {
 }
 
 export function VoteButtons({ onVote, disabled }: VoteButtonsProps) {
+  const { t } = useI18n();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       <button
@@ -22,7 +24,7 @@ export function VoteButtons({ onVote, disabled }: VoteButtonsProps) {
         disabled={disabled}
         style={{ width: "100%", opacity: disabled ? 0.5 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
       >
-        <Check size={20} /> Commitment Met
+        <Check size={20} /> {t("vote.met")}
       </button>
       <button
         className="btn btn-broken"
@@ -30,7 +32,7 @@ export function VoteButtons({ onVote, disabled }: VoteButtonsProps) {
         disabled={disabled}
         style={{ width: "100%", opacity: disabled ? 0.5 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
       >
-        <X size={20} /> Commitment Broken
+        <X size={20} /> {t("vote.broken")}
       </button>
       <button
         className="btn btn-abstain"
@@ -38,7 +40,7 @@ export function VoteButtons({ onVote, disabled }: VoteButtonsProps) {
         disabled={disabled}
         style={{ width: "100%", opacity: disabled ? 0.5 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
       >
-        <Minus size={20} /> Abstain
+        <Minus size={20} /> {t("vote.abstain")}
       </button>
     </div>
   );

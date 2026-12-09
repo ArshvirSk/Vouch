@@ -719,7 +719,15 @@ export async function getJuryPool(commitmentId: string, token?: string | null) {
   return apiFetch<JuryPoolInfo>(`/commitments/${commitmentId}/jury-pool`, { token });
 }
 
-export async function updateMe(data: { ward?: string | null }, token: string) {
+export async function updateMe(
+  data: {
+    ward?: string | null;
+    preferred_channel?: "email" | "whatsapp" | "webhook";
+    locale?: "en" | "hi" | "mr";
+    phone_number?: string | null;
+  },
+  token: string
+) {
   return apiFetch<User>("/users/me", { method: "PATCH", body: data, token });
 }
 

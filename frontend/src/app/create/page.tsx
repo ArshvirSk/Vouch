@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { createCommitment, searchUsers } from "@/lib/api";
 import { AlertTriangle, X, ArrowLeft, ArrowRight } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 type Step =
   | "title"
@@ -32,6 +33,7 @@ function CreateCommitmentInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const { t } = useI18n();
   // Pre-selected via Quick Create links (?type=civic|vendor); full type
   // selector step arrives with the India create-flow stage.
   const paramType = searchParams.get("type");
@@ -95,31 +97,31 @@ function CreateCommitmentInner() {
     condition.length < 30 &&
     !/\d/.test(condition);
 
-  const steps: { key: Step; label: string }[] = (() => {
-    const base: { key: Step; label: string }[] = [
-      { key: "title", label: "What" },
-      { key: "condition", label: "How to verify" },
-      { key: "deadline", label: "When" },
+  const steps: { key: Step; labelKey: string }[] = (() => {
+    const base: { key: Step; labelKey: string }[] = [
+      { key: "title", labelKey: "create.what" },
+      { key: "condition", labelKey: "create.how" },
+      { key: "deadline", labelKey: "create.when" },
     ];
     if (category === "civic") {
       return [
         ...base,
-        { key: "official", label: "Who promised" },
-        { key: "review", label: "Review" },
+        { key: "official", labelKey: "create.whoPromised" },
+        { key: "review", labelKey: "create.reviewStep" },
       ];
     }
     if (category === "vendor") {
       return [
         ...base,
-        { key: "details", label: "Job details" },
-        { key: "jurors", label: "Who judges" },
-        { key: "review", label: "Review" },
+        { key: "details", labelKey: "create.jobDetails" },
+        { key: "jurors", labelKey: "create.whoJudges" },
+        { key: "review", labelKey: "create.reviewStep" },
       ];
     }
     return [
       ...base,
-      { key: "jurors", label: "Who judges" },
-      { key: "review", label: "Review" },
+      { key: "jurors", labelKey: "create.whoJudges" },
+      { key: "review", labelKey: "create.reviewStep" },
     ];
   })();
 
@@ -152,7 +154,7 @@ function CreateCommitmentInner() {
 
   const handleSubmit = async () => {
     if (!user) {
-      setError("Please sign in to create a commitment");
+      setError(t("create.signIn"));
       return;
     }
     setLoading(true);
@@ -192,7 +194,7 @@ function CreateCommitmentInner() {
       );
       router.push(`/commitment/${result.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create commitment");
+      setError(err instanceof Error ? err.message : t("create.failed"));
     } finally {
       setLoading(false);
     }
@@ -229,7 +231,7 @@ function CreateCommitmentInner() {
               marginBottom: "8px",
             }}
           >
-            What are you committing to?
+            {t("create.titleQuestion")}
           </h2>
           <p
             style={{
@@ -237,7 +239,7 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            Give your commitment a clear, specific title.
+            {t("create.titleHelp")}
           </p>
           <input
             className="input"
@@ -266,7 +268,7 @@ function CreateCommitmentInner() {
               marginBottom: "8px",
             }}
           >
-            How will this be verified?
+            {t("create.verifyQuestion")}
           </h2>
           <p
             style={{
@@ -274,7 +276,7 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            State a specific, measurable condition your jury can check.
+            {t("create.verifyHelp")}
           </p>
           <textarea
             className="input"
@@ -288,8 +290,7 @@ function CreateCommitmentInner() {
             <div className="warning-chip" style={{ marginTop: "12px", display: "flex", gap: "8px", alignItems: "flex-start" }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: "2px" }} />
               <span>
-                This might be hard to verify — try adding a number, deadline, or
-                measurable outcome.
+                {t("create.warning")}
               </span>
             </div>
           )}
@@ -306,7 +307,7 @@ function CreateCommitmentInner() {
               marginBottom: "8px",
             }}
           >
-            When's the deadline?
+            {t("create.deadlineQuestion")}
           </h2>
           <p
             style={{
@@ -314,7 +315,7 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            Your jury will vote after this date.
+            {t("create.deadlineHelp")}
           </p>
           <input
             className="input"
@@ -331,11 +332,10 @@ function CreateCommitmentInner() {
       {step === "official" && (
         <div className="animate-in">
           <h2 style={{ fontSize: "var(--font-title)", fontWeight: 600, marginBottom: "8px" }}>
-            Who made this promise?
+            {t("create.officialQuestion")}
           </h2>
           <p style={{ color: "var(--text-secondary)", marginBottom: "24px" }}>
-            A civic promise belongs to the public figure, not to the resident
-            who logs it. Use their exact Vouch handle to link their reputation.
+            {t("create.officialHelp")}
           </p>
           <input
             className="input"
@@ -402,10 +402,10 @@ function CreateCommitmentInner() {
       {step === "details" && (
         <div className="animate-in">
           <h2 style={{ fontSize: "var(--font-title)", fontWeight: 600, marginBottom: "8px" }}>
-            Who is doing the work?
+            {t("create.detailsQuestion")}
           </h2>
           <p style={{ color: "var(--text-secondary)", marginBottom: "24px" }}>
-            Name the business or contractor this commitment belongs to.
+            {t("create.detailsHelp")}
           </p>
           <input
             className="input"
@@ -441,7 +441,7 @@ function CreateCommitmentInner() {
               marginBottom: "8px",
             }}
           >
-            Who will be your jury?
+            {t("create.juryQuestion")}
           </h2>
           <p
             style={{
@@ -449,9 +449,7 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            {category === "vendor"
-              ? "Add the customer, plus optionally one corroborating juror."
-              : "Pick 2–5 people to verify your commitment."}
+            {category === "vendor" ? t("create.juryHelpVendor") : t("create.juryHelp")}
           </p>
           {jurorHandles.map((handle, i) => (
             <div
@@ -574,7 +572,7 @@ function CreateCommitmentInner() {
                 fontSize: "var(--font-caption)",
               }}
             >
-              + Add Juror
+              {t("create.addJuror")}
             </button>
           )}
         </div>
@@ -590,7 +588,7 @@ function CreateCommitmentInner() {
               marginBottom: "24px",
             }}
           >
-            Review your commitment
+            {t("create.review")}
           </h2>
           <div className="card-raised" style={{ marginBottom: "16px" }}>
             <div
@@ -716,7 +714,7 @@ function CreateCommitmentInner() {
                   fontSize: "var(--font-caption)",
                 }}
               >
-                Open ward jury — default pool of 5 residents.
+                {t("create.openWardJury")}
               </div>
             ) : (
               <div className="avatar-stack">
@@ -765,7 +763,7 @@ function CreateCommitmentInner() {
             onClick={() => setStep(steps[currentIdx - 1].key)}
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <ArrowLeft size={16} /> Back
+            <ArrowLeft size={16} /> {t("common.back")}
           </button>
         ) : (
           <div />
@@ -778,7 +776,7 @@ function CreateCommitmentInner() {
             disabled={loading}
             style={{ flex: 1, maxWidth: "200px" }}
           >
-            {loading ? "Creating..." : "Create Commitment"}
+            {loading ? t("common.creating") : t("common.create")}
           </button>
         ) : (
           <button
@@ -787,7 +785,7 @@ function CreateCommitmentInner() {
             disabled={!canNext()}
             style={{ opacity: canNext() ? 1 : 0.5, display: "flex", alignItems: "center", gap: "6px" }}
           >
-            Continue <ArrowRight size={16} />
+            {t("common.continue")} <ArrowRight size={16} />
           </button>
         )}
       </div>

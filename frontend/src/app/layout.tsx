@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 import { AuthProvider } from "@/lib/auth-context";
+import { I18nProvider } from "@/lib/i18n";
 import { AreaProvider } from "@/lib/area-context";
 import { GeoDevStub } from "@/lib/geo-dev-stub";
 import { Web3Providers } from "@/components/Providers";
@@ -26,9 +27,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <GeoDevStub />
         <Web3Providers>
           <AuthProvider>
-            <AreaProvider>
-              <AppShell>{children}</AppShell>
-            </AreaProvider>
+            <I18nProvider>
+              <AreaProvider>
+                <AppShell>{children}</AppShell>
+              </AreaProvider>
+            </I18nProvider>
           </AuthProvider>
         </Web3Providers>
       </body>

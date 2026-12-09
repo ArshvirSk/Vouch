@@ -12,22 +12,24 @@ import { CommitmentFeedCard } from "@/components/CommitmentFeedCard";
 import { HeroBanner } from "@/components/HeroBanner";
 import { HomeRightRail } from "@/components/HomeRightRail";
 import { LocationPrompt } from "@/components/LocationPrompt";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Filter row per the reference: "All" is a filled pill; the rest are text
  * tabs. Civic/Vendors filter by category; the remainder by status.
  */
 const FEED_FILTERS = [
-  { key: "all", label: "All" },
-  { key: "civic", label: "Civic" },
-  { key: "vendor", label: "Vendors" },
-  { key: "open", label: "Open" },
-  { key: "evidence_submitted", label: "Awaiting Evidence" },
-  { key: "in_verification", label: "In Verification" },
-  { key: "resolved", label: "Resolved" },
-];
+  { key: "all", labelKey: "home.all" },
+  { key: "civic", labelKey: "home.civic" },
+  { key: "vendor", labelKey: "home.vendors" },
+  { key: "open", labelKey: "home.open" },
+  { key: "evidence_submitted", labelKey: "home.awaitingEvidence" },
+  { key: "in_verification", labelKey: "home.inVerification" },
+  { key: "resolved", labelKey: "home.resolved" },
+] as const;
 
 export default function HomePage() {
+  const { t } = useI18n();
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [activeFilter, setActiveFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -99,7 +101,7 @@ export default function HomePage() {
           }}
         >
           <h2 style={{ fontSize: "var(--font-title)", fontWeight: 700, margin: 0 }}>
-            Recent Commitments
+            {t("home.recent")}
           </h2>
           <a
             href="/explore"
@@ -110,7 +112,7 @@ export default function HomePage() {
               fontWeight: 600,
             }}
           >
-            View all →
+            {t("home.viewAll")} →
           </a>
         </div>
 
@@ -135,7 +137,7 @@ export default function HomePage() {
                   onClick={() => setActiveFilter(f.key)}
                   style={{ padding: "7px 18px" }}
                 >
-                  {f.label}
+                  {t(f.labelKey)}
                 </button>
               );
             }
@@ -151,8 +153,8 @@ export default function HomePage() {
                   color: active ? "var(--accent-primary)" : "var(--text-secondary)",
                 }}
               >
-                {f.label}
-              </button>
+                                  {t(f.labelKey)}
+                </button>
             );
           })}
         </div>
@@ -160,7 +162,7 @@ export default function HomePage() {
         {/* Feed */}
         {loading ? (
           <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-secondary)" }}>
-            Loading commitments...
+            {t("home.loading")}
           </div>
         ) : loadError ? (
           <div
@@ -173,9 +175,9 @@ export default function HomePage() {
             }}
           >
             <p style={{ color: "var(--text-primary)", fontWeight: 600, marginBottom: "4px" }}>
-              Could not load the feed
+              {t("home.loadError")}
             </p>
-            <p style={{ margin: 0 }}>The API is unreachable. No demo commitments are shown.</p>
+            <p style={{ margin: 0 }}>{t("home.apiUnreachable")}</p>
           </div>
         ) : commitments.length === 0 ? (
           <div
@@ -185,7 +187,7 @@ export default function HomePage() {
               color: "var(--text-secondary)",
             }}
           >
-            Nothing here for this filter yet.
+            {t("home.empty")}
           </div>
         ) : (
           commitments.map((c) => <CommitmentFeedCard key={c.id} commitment={c} />)

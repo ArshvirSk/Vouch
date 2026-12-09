@@ -20,6 +20,7 @@ import { SaveButton } from "@/components/SaveButton";
 import { AppealBox } from "@/components/AppealBox";
 import { MilestonesPanel } from "@/components/MilestonesPanel";
 import { JuryInviteBanner } from "@/components/JuryInviteBanner";
+import { useI18n } from "@/lib/i18n";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
@@ -30,6 +31,7 @@ export default function CommitmentDetailPage({
 }) {
   const { id } = use(params);
   const { user } = useAuth();
+  const { t } = useI18n();
   const [commitment, setCommitment] = useState<Commitment | null>(null);
   const [evidenceList, setEvidenceList] = useState<Evidence[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,7 +158,7 @@ export default function CommitmentDetailPage({
           color: "var(--text-secondary)",
         }}
       >
-        Loading...
+        {t("commitment.loading")}
       </div>
     );
   }
@@ -172,8 +174,8 @@ export default function CommitmentDetailPage({
         }}
       >
         {loadError
-          ? "Could not load this commitment. The API is unreachable."
-          : "Commitment not found"}
+          ? t("commitment.error")
+          : t("commitment.notFound")}
       </div>
     );
   }
@@ -222,7 +224,7 @@ export default function CommitmentDetailPage({
           marginBottom: "20px",
         }}
       >
-        <ArrowLeft size={16} /> Back to Feed
+        <ArrowLeft size={16} /> {t("commitment.back")}
       </Link>
 
       {invite && user && (
@@ -267,7 +269,7 @@ export default function CommitmentDetailPage({
                   border: "1px solid rgba(var(--accent-primary-rgb, 99,102,241), 0.2)",
                 }}
               >
-                <Globe size={14} /> Public
+                <Globe size={14} /> {t("commitment.public")}
               </span>
             )}
             <span
@@ -372,7 +374,7 @@ export default function CommitmentDetailPage({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                 <Users size={18} style={{ color: "var(--accent-primary)" }} />
-                <h3 style={{ fontSize: "var(--font-body)", fontWeight: 600, margin: 0 }}>Jury Pool</h3>
+                <h3 style={{ fontSize: "var(--font-body)", fontWeight: 600, margin: 0 }}>{t("commitment.juryPool")}</h3>
               </div>
               <p style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)", margin: 0 }}>
                 {juryPool.pool_size} joined{juryPool.target_size ? ` / ${juryPool.target_size} target` : ""}
@@ -397,7 +399,7 @@ export default function CommitmentDetailPage({
                   }
                 }}
               >
-                {joiningPool ? "Joining..." : "Join Jury Pool"}
+                {joiningPool ? t("commitment.joining") : t("commitment.join")}
               </button>
             )}
             {!juryPool.eligible && juryPool.reason && (
@@ -407,14 +409,14 @@ export default function CommitmentDetailPage({
             )}
             {juryPool.user_has_joined && (
               <span style={{ fontSize: "var(--font-caption)", color: "var(--accent-verified, var(--accent-primary))" }}>
-                <Check size={14} style={{ verticalAlign: "middle" }} /> Joined
+                <Check size={14} style={{ verticalAlign: "middle" }} /> {t("commitment.joined")}
               </span>
             )}
           </div>
           {user && juryPool.eligible && !juryPool.user_has_joined && (
             <div style={{ marginTop: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
               <label htmlFor="stake" style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
-                Reputation stake
+                {t("commitment.reputationStake")}
               </label>
               <input
                 id="stake"
@@ -438,7 +440,7 @@ export default function CommitmentDetailPage({
       {/* Vote Results — visible after resolution */}
       {isResolved && voteResults.length > 0 && (
         <div className="card" style={{ marginBottom: "20px", padding: "20px" }}>
-          <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 600, marginBottom: "16px" }}>Vote Results</h3>
+          <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 600, marginBottom: "16px" }}>{t("commitment.voteResults")}</h3>
           {(() => {
             const met = voteResults.filter(v => v.vote === "met").length;
             const broken = voteResults.filter(v => v.vote === "broken").length;
@@ -495,7 +497,7 @@ export default function CommitmentDetailPage({
               marginBottom: "16px",
             }}
           >
-            Cast Your Vote
+            {t("commitment.castVote")}
           </h3>
           <VoteButtons onVote={handleVote} />
 
@@ -568,7 +570,7 @@ export default function CommitmentDetailPage({
             marginBottom: "16px",
           }}
         >
-          Evidence Timeline
+          {t("commitment.evidence")}
         </h3>
 
         {evidenceList.length === 0 ? (
@@ -579,7 +581,7 @@ export default function CommitmentDetailPage({
               padding: "32px",
             }}
           >
-            No evidence submitted yet
+            {t("commitment.noEvidence")}
           </div>
         ) : (
           <div className="timeline">
@@ -689,7 +691,7 @@ export default function CommitmentDetailPage({
               onClick={() => setShowEvidenceForm(true)}
               style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
             >
-              <Paperclip size={18} /> Send Evidence
+              <Paperclip size={18} /> {t("commitment.sendEvidence")}
             </button>
           )}
         </div>
@@ -705,7 +707,7 @@ export default function CommitmentDetailPage({
             fontSize: "var(--font-caption)",
           }}
         >
-          Voting window closes in 72h from deadline
+          {t("commitment.votingCloses")}
         </div>
       )}
     </div>
