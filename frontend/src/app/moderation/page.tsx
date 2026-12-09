@@ -11,6 +11,7 @@ import {
   reviewContradiction,
   listReports,
   resolveReport,
+  resolveBridgingFlag,
   type SourceDocument,
   type ContradictionFlag,
   type ReportItem,
@@ -289,8 +290,43 @@ export default function ModerationPage() {
                   {isBridging ? "System flag" : `Reported by @${r.reporter_handle}`} · {formatDate(r.created_at)}
                 </div>
                 {isBridging ? (
-                  <div style={{ color: "var(--accent-primary)", fontSize: "var(--font-caption)", fontWeight: 600 }}>
-                    Verified, under review
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ color: "var(--accent-primary)", fontSize: "var(--font-caption)", fontWeight: 600 }}>
+                      Verified, under review
+                    </span>
+                    <button
+                      className="btn btn-outline"
+                      disabled={busy === `bc-${r.id}`}
+                      onClick={() =>
+                        run(`bc-${r.id}`, () =>
+                          resolveBridgingFlag(r.id.replace(/^bridging-/, ""), "clear", user.token)
+                        )
+                      }
+                    >
+                      Clear flag
+                    </button>
+                    <button
+                      className="btn btn-outline"
+                      disabled={busy === `bs-${r.id}`}
+                      onClick={() =>
+                        run(`bs-${r.id}`, () =>
+                          resolveBridgingFlag(r.id.replace(/^bridging-/, ""), "confirm_sybil", user.token)
+                        )
+                      }
+                    >
+                      Confirm sybil
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      disabled={busy === `bp-${r.id}`}
+                      onClick={() =>
+                        run(`bp-${r.id}`, () =>
+                          resolveBridgingFlag(r.id.replace(/^bridging-/, ""), "suspend_accounts", user.token)
+                        )
+                      }
+                    >
+                      Suspend accounts
+                    </button>
                   </div>
                 ) : (
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

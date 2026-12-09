@@ -31,6 +31,15 @@ class User(Base):
     current_streak: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     longest_streak: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     is_moderator: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Moderation holds. Excluded accounts still cast votes, but cannot count
+    # toward cross-cluster support; suspended accounts also cannot join or be
+    # seated from a jury pool.
+    bridging_excluded: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
+    is_suspended: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
 
     # Phase 3: native on-chain reputation attestation state
     onchain_score: Mapped[float | None] = mapped_column(nullable=True)

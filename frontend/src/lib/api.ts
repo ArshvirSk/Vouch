@@ -292,6 +292,17 @@ export async function listReports(token: string) {
   return apiFetch<ReportItem[]>("/reports", { token });
 }
 
+export async function resolveBridgingFlag(
+  flagId: string,
+  action: "clear" | "confirm_sybil" | "suspend_accounts",
+  token: string
+) {
+  return apiFetch<{ id: string; status: string; verdict?: string }>(
+    `/admin/bridging-flags/${flagId}/resolve`,
+    { method: "POST", body: { action }, token }
+  );
+}
+
 export async function resolveReport(
   reportId: string,
   decision: "reviewed" | "dismissed" | "action_taken",

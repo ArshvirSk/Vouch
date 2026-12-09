@@ -4,13 +4,18 @@ NOT for production use — enables manual triggering of background jobs
 and seeding test data for the complete lifecycle flow.
 """
 
-from fastapi import APIRouter, Depends
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.auth import require_moderator
 from app.models.user import User
+from app.models.bridging import BridgingResult
+from app.models.commitment import Commitment, CommitmentStatus
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
 from app.tasks.anchor import anchor_pending_commitments
@@ -20,6 +25,10 @@ from app.services.milestone_service import check_milestones
 from app.services.notification_delivery import deliver_pending_notifications
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+class BridgingFlagDecision(BaseModel):
+    action: str = Field(pattern="^(clear|confirm_sybil|suspend_accounts)$")
 
 
 @router.post("/run-jobs")
@@ -70,3 +79,63 @@ async def run_phase3_jobs(
     result = await anchor_reputations()
     milestone_result = await check_milestones()
     return {"status": "ok", "reputation_anchoring": result, "milestone_check": milestone_result}
+
+
+@router.post("/bridging-flags/{flag_id}/resolve")
+async def resolve_bridging_flag(
+    flag_id: uuid.UUID,
+    req: BridgingFlagDecision,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
+    """Clear or confirm one anti-sybil bridging flag.
+
+    ``confirm_sybil`` excludes the flagged cluster members from future cluster
+    support. ``suspend_accounts`` also blocks them from jury pools. Raw vote
+    majorities are not changed by exclusion; only cluster verification is.
+    """
+    row = await db.get(BridgingResult, flag_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Bridging flag not found")
+    if not row.bridging_flagged:
+        raise HTTPException(status_code=409, detail="Bridging result is not flagged")
+
+    juror_ids: set[uuid.UUID] = set()
+    for cluster in row.clusters or []:
+        for raw_id in cluster.get("juror_ids", []):
+            try:
+                juror_ids.add(uuid.UUID(str(raw_id)))
+            except (ValueError, TypeError):
+                continue
+
+    if req.action == "clear":
+        row.bridging_flagged = False
+        row.reason = None
+        await db.commit()
+        return {"id": str(row.id), "action": "clear", "status": "cleared"}
+
+    row.bridging_flagged = False
+    row.verdict = CommitmentStatus.DISPUTED.value
+    row.reason = "sybil_confirmed"
+    commitment = await db.get(Commitment, row.commitment_id)
+    if commitment is not None:
+        commitment.status = CommitmentStatus.DISPUTED
+
+    accounts = []
+    if juror_ids:
+        result = await db.execute(select(User).where(User.id.in_(juror_ids)))
+        accounts = list(result.scalars().all())
+    for account in accounts:
+        account.bridging_excluded = True
+        if req.action == "suspend_accounts":
+            account.is_suspended = True
+
+    await db.commit()
+    return {
+        "id": str(row.id),
+        "action": req.action,
+        "status": "confirmed",
+        "verdict": row.verdict,
+        "excluded_accounts": len(accounts),
+        "suspended_accounts": len(accounts) if req.action == "suspend_accounts" else 0,
+    }

@@ -90,6 +90,8 @@ async def get_jury_pool(
         joined = staked_row is not None
         user_staked = float(staked_row or 0)
         reason = _ward_mismatch(commitment, current_user)
+        if current_user.is_suspended:
+            reason = "This account is suspended from jury pools."
 
         reserved_result = await db.execute(
             select(func.coalesce(func.sum(JuryPool.staked_amount), 0))
@@ -132,6 +134,12 @@ async def join_jury_pool(
         raise HTTPException(status_code=404, detail="Commitment not found")
     if not commitment.is_public:
         raise HTTPException(status_code=400, detail="This commitment does not have a public jury pool")
+
+    if current_user.is_suspended:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is suspended from jury pools.",
+        )
 
     # Can't join your own jury pool (as submitter or accountable party)
     if commitment.author_id == current_user.id or commitment.accountable_id == current_user.id:

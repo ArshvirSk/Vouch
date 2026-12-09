@@ -40,6 +40,7 @@ class JurorAccount:
     created_at: datetime
     reputation: float
     resolved_votes: int
+    excluded: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,8 @@ def is_eligible(
 ) -> bool:
     """A juror counts toward cluster verification only when all floors pass."""
     age_days = (_naive(now) - _naive(account.created_at)).days
+    if account.excluded:
+        return False
     return (
         age_days >= min_age_days
         and account.reputation >= min_reputation

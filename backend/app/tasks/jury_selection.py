@@ -66,7 +66,11 @@ async def select_public_juries():
                 .join(User, User.id == JuryPool.user_id)
                 .where(JuryPool.commitment_id == commitment.id)
             )
-            pool_rows = (await db.execute(pool_stmt)).all()
+            pool_rows = [
+                (entry, juror)
+                for entry, juror in (await db.execute(pool_stmt)).all()
+                if not juror.is_suspended
+            ]
 
             # Civic pools are ward-bound: only residents of the promise's
             # ward may be seated, even if a stale pool row exists.

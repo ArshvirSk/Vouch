@@ -130,9 +130,13 @@ async def resolve_commitment(
         from app.models.user import User
 
         account_result = await db.execute(
-            select(User.id, User.created_at, User.reputation_score).where(
-                User.id.in_(voter_ids)
-            )
+            select(
+                User.id,
+                User.created_at,
+                User.reputation_score,
+                User.bridging_excluded,
+                User.is_suspended,
+            ).where(User.id.in_(voter_ids))
         )
         resolved_result = await db.execute(
             select(
@@ -155,8 +159,9 @@ async def resolve_commitment(
                 created_at=created_at,
                 reputation=float(reputation or 0),
                 resolved_votes=resolved_counts.get(user_id, 0),
+                excluded=excluded or suspended,
             )
-            for user_id, created_at, reputation in account_result.all()
+            for user_id, created_at, reputation, excluded, suspended in account_result.all()
         }
 
         outcome = evaluate_bridging(
