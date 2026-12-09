@@ -89,6 +89,24 @@ def test_juror_with_no_overlap_stays_unknown():
     assert stranger_cluster == [stranger]
 
 
+def test_mixed_topics_cluster_differently_from_one_fixed_lean():
+    baseline = generate_dataset(noise=0.10, seed=11, coverage=0.70)
+    mixed = generate_dataset(noise=0.10, seed=11, coverage=0.70, mixed_topic=True)
+
+    baseline_labels = cluster_labels(
+        baseline, threshold=THRESHOLD, min_shared=MIN_SHARED
+    )
+    mixed_labels = cluster_labels(
+        mixed, threshold=THRESHOLD, min_shared=MIN_SHARED
+    )
+    assert baseline_labels != mixed_labels
+
+    # Groups that agree on part of the ballot can merge, so recovery is lower.
+    assert score(mixed, threshold=THRESHOLD, min_shared=MIN_SHARED) < score(
+        baseline, threshold=THRESHOLD, min_shared=MIN_SHARED
+    )
+
+
 def test_two_juror_pool_never_forces_a_merge():
     a, b = uuid.uuid4(), uuid.uuid4()
     same = {uuid.uuid4(): VoteChoice.MET for _ in range(5)}

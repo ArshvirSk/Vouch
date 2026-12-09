@@ -51,8 +51,10 @@ def generate_dataset(
     ``swing_ratio`` replaces that fraction of jurors with independents who
     vote 50/50. They get truth label -1 and should stay out of blocs.
 
-    ``mixed_topic`` flips each group's lean on the last third of promises, so
-    a group is not defined by one fixed direction.
+    ``mixed_topic`` makes groups overlap on some topics and split on others:
+    the first third is consensus, the middle third separates even groups from
+    odd groups, and the last third splits promise by promise. Groups therefore
+    share positions on part of the ballot, unlike the baseline lean profiles.
     """
     rng = random.Random(seed)
     commitments = [uuid.uuid4() for _ in range(promises)]
@@ -129,8 +131,14 @@ def _lean_profile(
         base = third <= index < 2 * third
     else:
         base = index % 2 == 0
-    if mixed_topic and index >= 2 * third:
-        return not base
+    if mixed_topic:
+        # Consensus on the first third, partial overlap on the middle third,
+        # and group-specific splits on the last third.
+        if index < third:
+            return True
+        if index < 2 * third:
+            return group % 2 == 0
+        return (index + group) % 2 == 0
     return base
 
 
