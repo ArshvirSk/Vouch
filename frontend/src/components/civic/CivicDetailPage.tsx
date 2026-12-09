@@ -18,7 +18,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import type { Commitment, Evidence, Vote, VerdictHistoryData } from "@/lib/api";
+import type { BridgingData, Commitment, Evidence, Vote, VerdictHistoryData } from "@/lib/api";
 import { getVerdictHistory } from "@/lib/api";
 import { CivicDetailHeader } from "./CivicDetailHeader";
 import { AppealBox } from "@/components/AppealBox";
@@ -46,11 +46,13 @@ export function CivicDetailPage({
   commitment,
   evidenceList,
   voteResults,
+  bridging,
   counts,
 }: {
   commitment: Commitment;
   evidenceList: Evidence[];
   voteResults: Vote[];
+  bridging: BridgingData | null;
   counts: CivicCounts;
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
@@ -144,7 +146,9 @@ export function CivicDetailPage({
         </div>
 
         {/* ── Tab panels ─────────────────────────────────────────── */}
-        {activeTab === "overview" && <OverviewPanel voteResults={voteResults} commitment={commitment} />}
+        {activeTab === "overview" && (
+          <OverviewPanel voteResults={voteResults} commitment={commitment} bridging={bridging} />
+        )}
         {activeTab === "news" && <ComingSoon label="News & Updates lands in Stage 3" />}
         {activeTab === "evidence" && <EvidencePanel evidenceList={evidenceList} />}
         {activeTab === "discussion" && <ComingSoon label="Discussion opens in Stage 6" />}
@@ -176,7 +180,15 @@ function ComingSoon({ label }: { label: string }) {
 }
 
 /** Overview tab — Stage 2: verdict-over-time + current-verdict charts. */
-function OverviewPanel({ voteResults, commitment }: { voteResults: Vote[]; commitment: Commitment }) {
+function OverviewPanel({
+  voteResults,
+  commitment,
+  bridging,
+}: {
+  voteResults: Vote[];
+  commitment: Commitment;
+  bridging: BridgingData | null;
+}) {
   const [history, setHistory] = useState<VerdictHistoryData | null>(null);
 
   useEffect(() => {
@@ -194,7 +206,43 @@ function OverviewPanel({ voteResults, commitment }: { voteResults: Vote[]; commi
   }, [commitment.id]);
 
   return (
-    <VerdictOverview history={history} votes={voteResults} jurorCount={commitment.juror_count ?? 0} />
+    <div>
+      {bridging?.latest && <BridgingBanner result={bridging.latest} />}
+      <VerdictOverview history={history} votes={voteResults} jurorCount={commitment.juror_count ?? 0} />
+    </div>
+  );
+}
+
+function BridgingBanner({ result }: { result: NonNullable<BridgingData["latest"]> }) {
+  const disputed = result.verdict === "disputed";
+  const label = !result.applied
+    ? "Majority verdict — bridging not applied (cold start)"
+    : disputed
+      ? "Disputed: groups disagree"
+      : `Agreed across ${result.winning_clusters} groups`;
+
+  return (
+    <div
+      className="card"
+      style={{
+        padding: "12px 16px",
+        marginBottom: "12px",
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        borderColor: disputed ? "var(--accent-broken)" : "var(--accent-verified)",
+        color: disputed ? "var(--accent-broken)" : "var(--accent-verified)",
+        fontSize: "var(--font-caption)",
+        fontWeight: 600,
+      }}
+    >
+      {label}
+      {result.applied && result.reason && (
+        <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>
+          ({result.reason.replace(/_/g, " ")})
+        </span>
+      )}
+    </div>
   );
 }
 

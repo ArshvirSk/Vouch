@@ -8,8 +8,8 @@
 import { useState, useEffect, use } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
-  getCommitment, submitEvidence, listEvidence, getVotes, getJuryPool, joinJuryPool,
-  type Commitment, type Evidence, type Vote, type JuryPoolInfo
+  getCommitment, submitEvidence, listEvidence, getVotes, getJuryPool, joinJuryPool, getBridging,
+  type Commitment, type Evidence, type Vote, type JuryPoolInfo, type BridgingData
 } from "@/lib/api";
 import { formatRelativeTime, formatDate, getStatusLabel, calcTimeProgress } from "@/lib/utils";
 import { VoteButtons } from "@/components/VoteButtons";
@@ -50,6 +50,7 @@ export default function CommitmentDetailPage({
 
   // Vote results state
   const [voteResults, setVoteResults] = useState<Vote[]>([]);
+  const [bridging, setBridging] = useState<BridgingData | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -77,6 +78,12 @@ export default function CommitmentDetailPage({
             const votes = await getVotes(id);
             setVoteResults(votes);
           } catch { /* Votes not critical */ }
+        }
+
+        if (data.category === "civic") {
+          try {
+            setBridging(await getBridging(id));
+          } catch { /* Bridging not critical */ }
         }
       } catch {
         setCommitment(null);
@@ -170,6 +177,7 @@ export default function CommitmentDetailPage({
         commitment={commitment}
         evidenceList={evidenceList}
         voteResults={voteResults}
+        bridging={bridging}
         counts={{ news: 0, discussion: 0, related: 0 }}
       />
     );

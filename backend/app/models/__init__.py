@@ -8,6 +8,7 @@ from app.models.notification import Notification, NotificationType
 from app.models.report import Report
 from app.models.saved import SavedCommitment
 from app.models.anchor import AnchorBatch
+from app.models.bridging import BridgingResult
 from app.models.dao import DaoProposal, DaoProposalStatus
 from app.models.source import (
     SourceDocument,
@@ -36,6 +37,7 @@ __all__ = [
     "Report",
     "SavedCommitment",
     "AnchorBatch",
+    "BridgingResult",
     "SourceDocument",
     "SourceType",
     "SourceStatus",

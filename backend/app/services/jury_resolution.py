@@ -21,7 +21,8 @@ from app.models.commitment import (
 )
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
-from app.services.bridging import build_histories, count_winning_clusters
+from app.models.bridging import BridgingResult
+from app.services.bridging import build_histories, evaluate_bridging
 from app.services.reputation_service import recompute_reputation
 from app.services.verdict_history import record_snapshot
 
@@ -81,51 +82,48 @@ async def resolve_commitment(
     for entry in pool_entries.values():
         entry.staked_amount = 0.0
 
-    # Determine verdict — TRD §4.3
+    # Determine verdict — TRD §4.3. Civic commitments must clear the
+    # cross-cluster bridging check; personal/vendor commitments keep the
+    # ordinary majority rule.
     # resolved_at is a naive-UTC column, so keep the datetime naive
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if met_count > broken_count:
+    bridging_note = ""
+
+    if commitment.category == CommitmentCategory.CIVIC:
+        voter_ids = list(dict.fromkeys(v.juror_id for v in votes))
+        history_result = await db.execute(
+            select(Vote.juror_id, Vote.commitment_id, Vote.vote)
+            .join(Commitment, Commitment.id == Vote.commitment_id)
+            .where(
+                Vote.juror_id.in_(voter_ids),
+                Vote.commitment_id != commitment_id,
+                Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
+            )
+        )
+        outcome = evaluate_bridging(
+            [(v.juror_id, v.vote) for v in votes],
+            build_histories(list(history_result.all())),
+            category=commitment.category.value,
+        )
+        verdict = CommitmentStatus(outcome.verdict)
+        if outcome.reason:
+            bridging_note = f" ({outcome.reason.replace('_', ' ')})"
+        db.add(BridgingResult(
+            commitment_id=commitment_id,
+            verdict=outcome.verdict,
+            applied=outcome.applied,
+            cluster_count=outcome.cluster_count,
+            winning_clusters=outcome.winning_clusters,
+            reason=outcome.reason,
+            clusters=outcome.clusters,
+        ))
+    elif met_count > broken_count:
         verdict = CommitmentStatus.MET
     elif broken_count > met_count:
         verdict = CommitmentStatus.BROKEN
     else:
         # Tie → disputed (escalate to author + all jurors for discussion)
         verdict = CommitmentStatus.DISPUTED
-
-    # Bridging check: a majority must not come from a single known bloc.
-    # A one-juror vendor jury is inherently decisive; everything else needs
-    # support from at least two voting clusters (fresh jurors count as
-    # independent clusters until they build a shared history).
-    bridging_note = ""
-    if verdict in (CommitmentStatus.MET, CommitmentStatus.BROKEN):
-        winning_choice = (
-            VoteChoice.MET if verdict == CommitmentStatus.MET else VoteChoice.BROKEN
-        )
-        winners = [v.juror_id for v in votes if v.vote == winning_choice]
-        seated = len(commitment.jurors) if commitment.jurors else 0
-
-        if len(votes) == 1 and seated == 1:
-            bridging_ok = True
-        else:
-            history_result = await db.execute(
-                select(Vote.juror_id, Vote.commitment_id, Vote.vote)
-                .join(Commitment, Commitment.id == Vote.commitment_id)
-                .where(
-                    Vote.juror_id.in_(winners),
-                    Vote.commitment_id != commitment_id,
-                    Commitment.status.in_(
-                        [CommitmentStatus.MET, CommitmentStatus.BROKEN]
-                    ),
-                )
-            )
-            clusters = count_winning_clusters(
-                build_histories(list(history_result.all())), winners
-            )
-            bridging_ok = clusters >= 2
-
-        if not bridging_ok:
-            verdict = CommitmentStatus.DISPUTED
-            bridging_note = " (no cross-cluster majority)"
 
     # Update commitment
     commitment.status = verdict

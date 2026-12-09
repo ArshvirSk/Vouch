@@ -638,6 +638,41 @@ export async function markNotificationAsRead(id: string, token?: string | null) 
   });
 }
 
+// ─── Bridging (cross-cluster civic verdicts) ─────
+
+export interface BridgingCluster {
+  cluster_id: number;
+  juror_ids: string[];
+  size: number;
+  met: number;
+  broken: number;
+  abstain: number;
+  choice: "met" | "broken" | "split";
+}
+
+export interface BridgingResult {
+  id: string;
+  commitment_id: string;
+  verdict: string;
+  applied: boolean;
+  cluster_count: number;
+  winning_clusters: number;
+  reason: string | null;
+  clusters: BridgingCluster[];
+  created_at: string;
+}
+
+export interface BridgingData {
+  commitment_id: string;
+  category: string;
+  latest: BridgingResult | null;
+  history: BridgingResult[];
+}
+
+export async function getBridging(commitmentId: string) {
+  return apiFetch<BridgingData>(`/commitments/${commitmentId}/bridging`);
+}
+
 // ─── Verdict history (Stage 2) ───────────────────
 
 export interface VerdictSnapshot {
