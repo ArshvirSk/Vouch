@@ -198,6 +198,16 @@ async def test_civic_replacement_comes_from_the_system_pool(db, seeded):
         db=db,
         current_user=d["j1"],
     )
+    with pytest.raises(HTTPException) as exc:
+        await jury_invite.invite_replacement(
+            civic.id,
+            jury_invite.ReplacementInviteRequest(handle=d["second_outsider"].handle),
+            db=db,
+            current_user=d["author"],
+        )
+    assert exc.value.status_code == 400
+    assert "system jury pool" in exc.value.detail
+
     result = await jury_invite.invite_replacement(
         civic.id,
         jury_invite.ReplacementInviteRequest(),

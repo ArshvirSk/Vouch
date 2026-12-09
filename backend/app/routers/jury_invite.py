@@ -153,7 +153,12 @@ async def invite_replacement(
 
     replacement: User | None = None
     if commitment.category == CommitmentCategory.CIVIC:
-        if not req.handle:
+        if req.handle:
+            raise HTTPException(
+                status_code=400,
+                detail="Civic replacements are drawn from the system jury pool only",
+            )
+        else:
             pool_stmt = (
                 select(JuryPool, User)
                 .join(User, User.id == JuryPool.user_id)
@@ -190,9 +195,6 @@ async def invite_replacement(
             replacement = next(
                 user for entry, user in pool_rows if entry.id == chosen_entry.id
             )
-        else:
-            result = await db.execute(select(User).where(User.handle == req.handle))
-            replacement = result.scalar_one_or_none()
     else:
         if commitment.is_public:
             raise HTTPException(
