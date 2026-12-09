@@ -31,6 +31,8 @@ class Notification(Base):
     is_read: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     delivered_at: Mapped[datetime | None] = mapped_column(nullable=True)
     delivery_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Optional in-app deep link, e.g. /commitment/<id> for a jury invite.
+    link: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         server_default=text("now()"),

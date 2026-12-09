@@ -147,6 +147,11 @@ class CommitmentJuror(Base):
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         server_default=text("now()"),
     )
+    # pending | accepted | declined — only accepted jurors can vote.
+    invite_status: Mapped[str] = mapped_column(
+        String(20), default="pending", server_default=text("'pending'")
+    )
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Relationships
     commitment = relationship("Commitment", back_populates="jurors")

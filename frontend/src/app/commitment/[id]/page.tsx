@@ -9,7 +9,8 @@ import { useState, useEffect, use } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   getCommitment, submitEvidence, listEvidence, getVotes, getJuryPool, joinJuryPool, getBridging,
-  type Commitment, type Evidence, type Vote, type JuryPoolInfo, type BridgingData
+  getJuryInvite,
+  type Commitment, type Evidence, type Vote, type JuryPoolInfo, type BridgingData, type JuryInvite
 } from "@/lib/api";
 import { formatRelativeTime, formatDate, getStatusLabel, calcTimeProgress } from "@/lib/utils";
 import { VoteButtons } from "@/components/VoteButtons";
@@ -18,6 +19,7 @@ import { CivicDetailPage } from "@/components/civic/CivicDetailPage";
 import { SaveButton } from "@/components/SaveButton";
 import { AppealBox } from "@/components/AppealBox";
 import { MilestonesPanel } from "@/components/MilestonesPanel";
+import { JuryInviteBanner } from "@/components/JuryInviteBanner";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
@@ -51,6 +53,7 @@ export default function CommitmentDetailPage({
   // Vote results state
   const [voteResults, setVoteResults] = useState<Vote[]>([]);
   const [bridging, setBridging] = useState<BridgingData | null>(null);
+  const [invite, setInvite] = useState<JuryInvite | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -84,6 +87,12 @@ export default function CommitmentDetailPage({
           try {
             setBridging(await getBridging(id));
           } catch { /* Bridging not critical */ }
+        }
+
+        if (user) {
+          try {
+            setInvite(await getJuryInvite(id, user.token));
+          } catch { /* Not a juror, or not signed in */ }
         }
       } catch {
         setCommitment(null);
@@ -173,13 +182,23 @@ export default function CommitmentDetailPage({
   // personal keep the existing simpler detail page untouched.
   if (commitment.category === "civic") {
     return (
-      <CivicDetailPage
-        commitment={commitment}
-        evidenceList={evidenceList}
-        voteResults={voteResults}
-        bridging={bridging}
-        counts={{ news: 0, discussion: 0, related: 0 }}
-      />
+      <>
+        {invite && user && (
+          <JuryInviteBanner
+            commitmentId={id}
+            invite={invite}
+            token={user.token}
+            onUpdated={(status) => setInvite({ ...invite, invite_status: status, can_vote: status === "accepted" })}
+          />
+        )}
+        <CivicDetailPage
+          commitment={commitment}
+          evidenceList={evidenceList}
+          voteResults={voteResults}
+          bridging={bridging}
+          counts={{ news: 0, discussion: 0, related: 0 }}
+        />
+      </>
     );
   }
 
@@ -205,6 +224,15 @@ export default function CommitmentDetailPage({
       >
         <ArrowLeft size={16} /> Back to Feed
       </Link>
+
+      {invite && user && (
+        <JuryInviteBanner
+          commitmentId={id}
+          invite={invite}
+          token={user.token}
+          onUpdated={(status) => setInvite({ ...invite, invite_status: status, can_vote: status === "accepted" })}
+        />
+      )}
 
       {/* Hero area — Design Doc §5.3 */}
       <div className="card" style={{ marginBottom: "20px", padding: "24px" }}>
@@ -449,7 +477,7 @@ export default function CommitmentDetailPage({
       )}
 
       {/* Jury Voting section — Design Doc §5.4 */}
-      {isVerification && !voted && (
+      {isVerification && !voted && invite?.invite_status === "accepted" && (
         <div className="card" style={{ marginBottom: "20px" }}>
           {/* AI summary card */}
           <div className="ai-summary" style={{ marginBottom: "20px" }}>

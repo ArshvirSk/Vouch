@@ -17,6 +17,7 @@ class NotificationResponse(BaseModel):
     type: str
     message: str
     is_read: bool
+    link: str | None = None
     created_at: datetime
 
 
@@ -48,6 +49,7 @@ async def get_unread_notifications(
             type=n.type.value,
             message=n.message,
             is_read=n.is_read,
+            link=n.link,
             created_at=n.created_at,
         )
         for n in notifications

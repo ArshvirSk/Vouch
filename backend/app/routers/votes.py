@@ -44,17 +44,23 @@ async def cast_vote(
             detail=f"Commitment is in '{commitment.status.value}' status, not in verification",
         )
 
-    # Must be an invited juror
+    # Must be an invited juror who accepted the invite.
     juror_check = await db.execute(
         select(CommitmentJuror).where(
             CommitmentJuror.commitment_id == commitment_id,
             CommitmentJuror.juror_id == current_user.id,
         )
     )
-    if not juror_check.scalar_one_or_none():
+    juror = juror_check.scalar_one_or_none()
+    if not juror:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a juror for this commitment",
+        )
+    if juror.invite_status != "accepted":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accept the jury invite before voting",
         )
 
     # Check if already voted
@@ -84,9 +90,12 @@ async def cast_vote(
     await db.commit()
     await db.refresh(vote)
 
-    # Check if all jurors have voted → trigger resolution
+    # Quorum counts accepted jurors only; declined/pending seats are excluded.
     total_jurors = await db.execute(
-        select(CommitmentJuror).where(CommitmentJuror.commitment_id == commitment_id)
+        select(CommitmentJuror).where(
+            CommitmentJuror.commitment_id == commitment_id,
+            CommitmentJuror.invite_status == "accepted",
+        )
     )
     juror_count = len(list(total_jurors.scalars().all()))
 

@@ -189,7 +189,8 @@ async def create_commitment(
         db.add(Notification(
             user_id=juror.id,
             type=NotificationType.INVITE,
-            message=f"You have been invited to be a juror for '{req.title}' by @{current_user.handle}."
+            message=f"You have been invited to be a juror for '{req.title}' by @{current_user.handle}.",
+            link=f"/commitment/{commitment.id}",
         ))
 
     await db.commit()
@@ -265,6 +266,7 @@ async def appeal_commitment(
                 f"A disputed verdict on '{commitment.title}' was appealed. "
                 "Re-vote within the new 72-hour window."
             ),
+            link=f"/commitment/{commitment.id}",
         ))
 
     await db.commit()

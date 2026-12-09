@@ -115,7 +115,8 @@ async def select_public_juries():
                 db.add(Notification(
                     user_id=pool_entry.user_id,
                     type=NotificationType.INVITE, # reusing invite type for now
-                    message=f"You have been selected from the pool to judge '{commitment.title}'!"
+                    message=f"You have been selected from the pool to judge '{commitment.title}'!",
+                    link=f"/commitment/{commitment.id}",
                 ))
 
             logger.info(f"Selected {len(selected_jurors)} jurors for public commitment {commitment.id}")

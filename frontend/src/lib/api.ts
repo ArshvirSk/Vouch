@@ -624,6 +624,7 @@ export interface Notification {
   type: string;
   message: string;
   is_read: boolean;
+  link?: string | null;
   created_at: string;
 }
 
@@ -734,6 +735,27 @@ export async function joinJuryPool(
       body: { stake_amount: stakeAmount },
       token,
     }
+  );
+}
+
+export interface JuryInvite {
+  commitment_id: string;
+  invite_status: "pending" | "accepted" | "declined";
+  can_vote: boolean;
+}
+
+export async function getJuryInvite(commitmentId: string, token: string) {
+  return apiFetch<JuryInvite>(`/commitments/${commitmentId}/jury/invite`, { token });
+}
+
+export async function respondToJuryInvite(
+  commitmentId: string,
+  decision: "accepted" | "declined",
+  token: string
+) {
+  return apiFetch<{ invite_status: string }>(
+    `/commitments/${commitmentId}/jury/respond`,
+    { method: "POST", body: { decision }, token }
   );
 }
 

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { getUnreadNotifications, markNotificationAsRead, type Notification } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/utils";
 import { Bell } from "lucide-react";
 
 export function NotificationBell() {
+  const router = useRouter();
   const { isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -42,6 +44,14 @@ export function NotificationBell() {
       setNotifications((prev) => prev.filter((n) => n.id !== id));
     } catch (err) {
       console.error("Failed to mark as read", err);
+    }
+  };
+
+  const handleOpen = async (notification: Notification) => {
+    await handleMarkAsRead(notification.id);
+    if (notification.link) {
+      setIsOpen(false);
+      router.push(notification.link);
     }
   };
 
@@ -122,7 +132,17 @@ export function NotificationBell() {
                   fontSize: "var(--font-caption)",
                 }}
               >
-                <div style={{ marginBottom: "8px" }}>{n.message}</div>
+                <div
+                  onClick={() => handleOpen(n)}
+                  style={{ marginBottom: "8px", cursor: n.link ? "pointer" : "default" }}
+                >
+                  {n.message}
+                  {n.link && (
+                    <span style={{ color: "var(--accent-primary)", marginLeft: "6px" }}>
+                      View
+                    </span>
+                  )}
+                </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ color: "var(--text-secondary)" }}>{formatDate(n.created_at)}</span>
                   <button
