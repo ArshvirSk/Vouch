@@ -216,3 +216,18 @@ test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
   );
   console.log("SMOKE_REPORT " + JSON.stringify(report));
 });
+
+test("flagged bridging verdict shows Verified, under review", async ({ page }) => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  await mockApi(page);
+  await page.route(`http://localhost:8000/commitments/${id}/bridging`, (route) => {
+    const data = structuredClone(
+      API_FIXTURES[`/commitments/${id}/bridging`]
+    ) as { latest: Record<string, unknown> };
+    data.latest.bridging_flagged = true;
+    data.latest.reason = "flagged_cluster_overlap";
+    return route.fulfill({ status: 200, json: data });
+  });
+  await page.goto(`/commitment/${id}`);
+  await expect(page.getByText("Verified, under review").first()).toBeVisible();
+});

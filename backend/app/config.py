@@ -76,6 +76,19 @@ class Settings(BaseSettings):
     bridging_agreement_threshold: float = 0.60
     bridging_min_shared_ballots: int = 3
 
+    # Anti-sybil guards. Eligibility keeps fresh or low-reputation accounts out
+    # of cross-cluster verification. Disagreement evidence is only counted on
+    # promises with enough voters and must be spread across weeks so a bloc
+    # cannot manufacture separation on cheap ballots.
+    bridging_min_account_age_days: int = 14
+    bridging_min_reputation: float = 10.0
+    bridging_min_resolved_votes: int = 5
+    bridging_low_signal_min_voters: int = 5
+    bridging_min_disagreements: int = 3
+    bridging_disagreement_min_weeks: int = 2
+    bridging_flag_window_days: int = 7
+    bridging_flag_same_window_ratio: float = 0.60
+
     # Reputation
     reputation_recompute_interval_minutes: int = 15
     reputation_decay_factor: float = 0.95  # per-event decay for older events

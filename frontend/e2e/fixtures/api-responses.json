@@ -125,6 +125,7 @@
       "cluster_count": 0,
       "winning_clusters": 0,
       "reason": "insufficient_history",
+      "bridging_flagged": false,
       "clusters": [],
       "created_at": "2026-12-01T00:00:00"
     },

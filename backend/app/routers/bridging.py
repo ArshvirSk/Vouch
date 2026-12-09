@@ -22,6 +22,7 @@ def _result(row: BridgingResult) -> dict:
         "cluster_count": row.cluster_count,
         "winning_clusters": row.winning_clusters,
         "reason": row.reason,
+        "bridging_flagged": row.bridging_flagged,
         "clusters": row.clusters,
         "created_at": row.created_at.isoformat(),
     }

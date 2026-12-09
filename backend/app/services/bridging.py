@@ -11,6 +11,7 @@ caller falls back to the ordinary majority rule.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from itertools import combinations
 import uuid
 
@@ -22,6 +23,23 @@ _SETTINGS = get_settings()
 MIN_SHARED_BALLOTS = _SETTINGS.bridging_min_shared_ballots
 AGREEMENT_THRESHOLD = _SETTINGS.bridging_agreement_threshold
 MIN_CIVIC_JURORS = 3
+MIN_ACCOUNT_AGE_DAYS = _SETTINGS.bridging_min_account_age_days
+MIN_REPUTATION = _SETTINGS.bridging_min_reputation
+MIN_RESOLVED_VOTES = _SETTINGS.bridging_min_resolved_votes
+LOW_SIGNAL_MIN_VOTERS = _SETTINGS.bridging_low_signal_min_voters
+MIN_DISAGREEMENTS = _SETTINGS.bridging_min_disagreements
+DISAGREEMENT_MIN_WEEKS = _SETTINGS.bridging_disagreement_min_weeks
+FLAG_WINDOW_DAYS = _SETTINGS.bridging_flag_window_days
+FLAG_SAME_WINDOW_RATIO = _SETTINGS.bridging_flag_same_window_ratio
+
+
+@dataclass(frozen=True)
+class JurorAccount:
+    """Account facts used by the anti-sybil guards."""
+
+    created_at: datetime
+    reputation: float
+    resolved_votes: int
 
 
 @dataclass(frozen=True)
@@ -38,6 +56,7 @@ class BridgingOutcome:
     cluster_count: int
     winning_clusters: int
     clusters: list[dict]
+    flagged: bool = False
 
 
 def build_histories(
@@ -50,11 +69,114 @@ def build_histories(
     return histories
 
 
+def _naive(value: datetime) -> datetime:
+    return value.replace(tzinfo=None) if value.tzinfo else value
+
+
+def is_eligible(
+    account: JurorAccount,
+    now: datetime,
+    *,
+    min_age_days: int = MIN_ACCOUNT_AGE_DAYS,
+    min_reputation: float = MIN_REPUTATION,
+    min_resolved_votes: int = MIN_RESOLVED_VOTES,
+) -> bool:
+    """A juror counts toward cluster verification only when all floors pass."""
+    age_days = (_naive(now) - _naive(account.created_at)).days
+    return (
+        age_days >= min_age_days
+        and account.reputation >= min_reputation
+        and account.resolved_votes >= min_resolved_votes
+    )
+
+
+def eligible_jurors(
+    jurors: list[uuid.UUID],
+    accounts: dict[uuid.UUID, JurorAccount],
+    now: datetime,
+    **kwargs,
+) -> list[uuid.UUID]:
+    """Filter a juror list to accounts that pass every eligibility floor."""
+    return [
+        juror
+        for juror in dict.fromkeys(jurors)
+        if juror in accounts and is_eligible(accounts[juror], now, **kwargs)
+    ]
+
+
+def is_stably_dissimilar(
+    a: uuid.UUID,
+    b: uuid.UUID,
+    histories: dict[uuid.UUID, dict[uuid.UUID, VoteChoice]],
+    vote_times: dict[tuple[uuid.UUID, uuid.UUID], datetime] | None,
+    ballot_voter_counts: dict[uuid.UUID, int] | None = None,
+    *,
+    min_disagreements: int = MIN_DISAGREEMENTS,
+    min_weeks: int = DISAGREEMENT_MIN_WEEKS,
+) -> bool:
+    """Only spread-out disagreement is evidence that two jurors are distinct.
+
+    Cheap promises (fewer than the configured number of voters) cannot create
+    separation. The pair needs at least ``min_disagreements`` such promises
+    across at least ``min_weeks`` distinct ISO weeks.
+    """
+    if not vote_times:
+        return False
+    a_hist = histories.get(a, {})
+    b_hist = histories.get(b, {})
+    disagreements: list[datetime] = []
+    for commitment_id in set(a_hist) & set(b_hist):
+        a_vote, b_vote = a_hist[commitment_id], b_hist[commitment_id]
+        if a_vote == b_vote or VoteChoice.ABSTAIN in (a_vote, b_vote):
+            continue
+        if (
+            ballot_voter_counts is not None
+            and ballot_voter_counts.get(commitment_id, 0) < LOW_SIGNAL_MIN_VOTERS
+        ):
+            continue
+        a_time = vote_times.get((a, commitment_id))
+        b_time = vote_times.get((b, commitment_id))
+        if a_time is not None and b_time is not None:
+            disagreements.append(max(_naive(a_time), _naive(b_time)))
+    if len(disagreements) < min_disagreements:
+        return False
+    weeks = {
+        moment.isocalendar()[:2] for moment in disagreements
+    }
+    return len(weeks) >= min_weeks
+
+
+def is_flagged_cluster_pair(
+    left: list[uuid.UUID],
+    right: list[uuid.UUID],
+    accounts: dict[uuid.UUID, JurorAccount],
+    *,
+    window_days: int = FLAG_WINDOW_DAYS,
+    ratio: float = FLAG_SAME_WINDOW_RATIO,
+) -> bool:
+    """True when most combined members were created in one N-day window."""
+    created = [
+        _naive(accounts[juror].created_at)
+        for juror in left + right
+        if juror in accounts
+    ]
+    if not created:
+        return False
+    created.sort()
+    span = timedelta(days=window_days - 1)
+    largest = max(
+        sum(1 for other in created if start <= other <= start + span)
+        for start in created
+    )
+    return largest / len(created) > ratio
+
+
 def build_similarity_matrix(
     histories: dict[uuid.UUID, dict[uuid.UUID, VoteChoice]],
     jurors: list[uuid.UUID],
     *,
     min_shared: int = MIN_SHARED_BALLOTS,
+    ballot_voter_counts: dict[uuid.UUID, int] | None = None,
 ) -> dict[tuple[uuid.UUID, uuid.UUID], float | None]:
     """Pairwise agreement rate on commitments both jurors voted on.
 
@@ -71,6 +193,11 @@ def build_similarity_matrix(
             for commitment_id in set(a_hist) & set(b_hist)
             if a_hist[commitment_id] != VoteChoice.ABSTAIN
             and b_hist[commitment_id] != VoteChoice.ABSTAIN
+            and (
+                ballot_voter_counts is None
+                or ballot_voter_counts.get(commitment_id, 0)
+                >= LOW_SIGNAL_MIN_VOTERS
+            )
         ]
         score = None
         if len(shared) >= min_shared:
@@ -152,6 +279,40 @@ def _has_known_comparison(
     )
 
 
+def _merge_unstable_clusters(
+    clusters: list[list[uuid.UUID]],
+    histories: dict[uuid.UUID, dict[uuid.UUID, VoteChoice]],
+    vote_times: dict[tuple[uuid.UUID, uuid.UUID], datetime],
+    ballot_voter_counts: dict[uuid.UUID, int] | None,
+) -> list[list[uuid.UUID]]:
+    """Merge clusters that lack spread-out disagreement evidence.
+
+    A short or cheap disagreement cannot prove two blocs are independent, so
+    those clusters count as one for cross-cluster support.
+    """
+    merged = [list(cluster) for cluster in clusters]
+    changed = True
+    while changed and len(merged) > 1:
+        changed = False
+        for i in range(len(merged)):
+            for j in range(i + 1, len(merged)):
+                separated = any(
+                    is_stably_dissimilar(
+                        a, b, histories, vote_times, ballot_voter_counts
+                    )
+                    for a in merged[i]
+                    for b in merged[j]
+                )
+                if not separated:
+                    merged[i] = merged[i] + merged[j]
+                    del merged[j]
+                    changed = True
+                    break
+            if changed:
+                break
+    return merged
+
+
 def evaluate_bridging(
     votes: list[tuple[uuid.UUID, VoteChoice]],
     histories: dict[uuid.UUID, dict[uuid.UUID, VoteChoice]],
@@ -159,6 +320,10 @@ def evaluate_bridging(
     category: str,
     min_shared: int = MIN_SHARED_BALLOTS,
     threshold: float = AGREEMENT_THRESHOLD,
+    accounts: dict[uuid.UUID, JurorAccount] | None = None,
+    now: datetime | None = None,
+    vote_times: dict[tuple[uuid.UUID, uuid.UUID], datetime] | None = None,
+    ballot_voter_counts: dict[uuid.UUID, int] | None = None,
 ) -> BridgingOutcome:
     """Return the bridged verdict for a set of final ballots.
 
@@ -194,7 +359,26 @@ def evaluate_bridging(
         if vote != VoteChoice.ABSTAIN
     ]
     voters = list(dict.fromkeys(juror for juror, _ in substantive))
-    matrix = build_similarity_matrix(histories, voters, min_shared=min_shared)
+    if accounts is not None:
+        voters = eligible_jurors(
+            voters, accounts, now or datetime.now(timezone.utc)
+        )
+        if len(voters) < MIN_CIVIC_JURORS:
+            return BridgingOutcome(
+                applied=False,
+                verdict=majority,
+                reason="ineligible_jurors",
+                cluster_count=0,
+                winning_clusters=0,
+                clusters=[],
+            )
+
+    matrix = build_similarity_matrix(
+        histories,
+        voters,
+        min_shared=min_shared,
+        ballot_voter_counts=ballot_voter_counts,
+    )
 
     cold_start = (
         len(voters) < MIN_CIVIC_JURORS
@@ -211,9 +395,14 @@ def evaluate_bridging(
         )
 
     clusters = cluster_jurors(voters, matrix, threshold=threshold)
+    if vote_times:
+        clusters = _merge_unstable_clusters(
+            clusters, histories, vote_times, ballot_voter_counts
+        )
     vote_by_juror = dict(substantive)
     breakdown: list[dict] = []
     supporting = 0
+    supporting_indices: list[int] = []
     for index, cluster in enumerate(clusters):
         met = sum(1 for j in cluster if vote_by_juror.get(j) == VoteChoice.MET)
         broken = sum(1 for j in cluster if vote_by_juror.get(j) == VoteChoice.BROKEN)
@@ -221,6 +410,7 @@ def evaluate_bridging(
         cluster_choice = "met" if met > broken else "broken" if broken > met else "split"
         if cluster_choice == majority:
             supporting += 1
+            supporting_indices.append(index)
         breakdown.append(
             {
                 "cluster_id": index,
@@ -234,13 +424,20 @@ def evaluate_bridging(
         )
 
     if supporting >= 2:
+        flagged = accounts is not None and any(
+            is_flagged_cluster_pair(
+                clusters[i], clusters[j], accounts
+            )
+            for i, j in combinations(supporting_indices, 2)
+        )
         return BridgingOutcome(
             applied=True,
             verdict=majority,
-            reason=None,
+            reason="flagged_cluster_overlap" if flagged else None,
             cluster_count=len(clusters),
             winning_clusters=supporting,
             clusters=breakdown,
+            flagged=flagged,
         )
 
     return BridgingOutcome(

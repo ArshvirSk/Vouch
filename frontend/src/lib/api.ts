@@ -231,6 +231,8 @@ export interface ReportItem {
   reporter_handle: string;
   commitment_id: string;
   commitment_title: string;
+  /** Bridging flags are system-generated queue entries, not user reports. */
+  kind?: "report" | "bridging";
 }
 
 export async function listSources(status?: string) {
@@ -676,6 +678,7 @@ export interface BridgingResult {
   cluster_count: number;
   winning_clusters: number;
   reason: string | null;
+  bridging_flagged: boolean;
   clusters: BridgingCluster[];
   created_at: string;
 }

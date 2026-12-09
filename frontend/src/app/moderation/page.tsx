@@ -271,43 +271,55 @@ export default function ModerationPage() {
           ) : reports.length === 0 ? (
             <Empty label="No pending reports" />
           ) : (
-            reports.map((r) => (
+            reports.map((r) => {
+              const isBridging = r.kind === "bridging";
+              return (
               <div key={r.id} className="card" style={{ padding: "18px", marginBottom: "12px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Flag size={16} style={{ color: "var(--accent-broken)" }} />
+                  <Flag size={16} style={{ color: isBridging ? "var(--accent-primary)" : "var(--accent-broken)" }} />
                   <Link href={`/commitment/${r.commitment_id}`} style={{ color: "var(--text-primary)", fontWeight: 600 }}>
                     {r.commitment_title}
                   </Link>
+                  {isBridging && (
+                    <span className="pill" style={{ fontSize: "10px" }}>Bridging flag</span>
+                  )}
                 </div>
                 <p style={{ color: "var(--text-secondary)", margin: "8px 0" }}>{r.reason}</p>
                 <div style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)", marginBottom: "8px" }}>
-                  Reported by @{r.reporter_handle} · {formatDate(r.created_at)}
+                  {isBridging ? "System flag" : `Reported by @${r.reporter_handle}`} · {formatDate(r.created_at)}
                 </div>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <button
-                    className="btn btn-outline"
-                    disabled={busy === `rr-${r.id}`}
-                    onClick={() => run(`rr-${r.id}`, () => resolveReport(r.id, "reviewed", user.token))}
-                  >
-                    Mark reviewed
-                  </button>
-                  <button
-                    className="btn btn-outline"
-                    disabled={busy === `rd-${r.id}`}
-                    onClick={() => run(`rd-${r.id}`, () => resolveReport(r.id, "dismissed", user.token))}
-                  >
-                    Dismiss
-                  </button>
-                  <button
-                    className="btn btn-primary"
-                    disabled={busy === `ra-${r.id}`}
-                    onClick={() => run(`ra-${r.id}`, () => resolveReport(r.id, "action_taken", user.token))}
-                  >
-                    Action taken
-                  </button>
-                </div>
+                {isBridging ? (
+                  <div style={{ color: "var(--accent-primary)", fontSize: "var(--font-caption)", fontWeight: 600 }}>
+                    Verified, under review
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      className="btn btn-outline"
+                      disabled={busy === `rr-${r.id}`}
+                      onClick={() => run(`rr-${r.id}`, () => resolveReport(r.id, "reviewed", user.token))}
+                    >
+                      Mark reviewed
+                    </button>
+                    <button
+                      className="btn btn-outline"
+                      disabled={busy === `rd-${r.id}`}
+                      onClick={() => run(`rd-${r.id}`, () => resolveReport(r.id, "dismissed", user.token))}
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      disabled={busy === `ra-${r.id}`}
+                      onClick={() => run(`ra-${r.id}`, () => resolveReport(r.id, "action_taken", user.token))}
+                    >
+                      Action taken
+                    </button>
+                  </div>
+                )}
               </div>
-            ))
+              );
+            })
           )}
         </>
       )}

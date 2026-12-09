@@ -220,11 +220,14 @@ function OverviewPanel({
 function BridgingBanner({ result }: { result: NonNullable<BridgingData["latest"]> }) {
   const { t } = useI18n();
   const disputed = result.verdict === "disputed";
-  const label = !result.applied
-    ? t("commitment.coldStart")
-    : disputed
-      ? t("commitment.disputedGroups")
-      : t("commitment.agreed", { n: result.winning_clusters });
+  const flagged = result.bridging_flagged;
+  const label = flagged
+    ? t("commitment.underReview")
+    : !result.applied
+      ? t("commitment.coldStart")
+      : disputed
+        ? t("commitment.disputedGroups")
+        : t("commitment.agreed", { n: result.winning_clusters });
 
   return (
     <div
@@ -235,14 +238,22 @@ function BridgingBanner({ result }: { result: NonNullable<BridgingData["latest"]
         display: "flex",
         alignItems: "center",
         gap: "10px",
-        borderColor: disputed ? "var(--accent-broken)" : "var(--accent-verified)",
-        color: disputed ? "var(--accent-broken)" : "var(--accent-verified)",
+        borderColor: flagged
+          ? "var(--accent-primary)"
+          : disputed
+            ? "var(--accent-broken)"
+            : "var(--accent-verified)",
+        color: flagged
+          ? "var(--accent-primary)"
+          : disputed
+            ? "var(--accent-broken)"
+            : "var(--accent-verified)",
         fontSize: "var(--font-caption)",
         fontWeight: 600,
       }}
     >
       {label}
-      {result.applied && result.reason && (
+      {result.applied && result.reason && !flagged && (
         <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>
           ({result.reason.replace(/_/g, " ")})
         </span>

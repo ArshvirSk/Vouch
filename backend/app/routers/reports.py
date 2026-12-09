@@ -9,6 +9,7 @@ from app.auth import get_current_user, require_moderator
 from app.models.user import User
 from app.models.report import Report
 from app.models.commitment import Commitment
+from app.models.bridging import BridgingResult
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -58,9 +59,10 @@ async def list_reports(
         query = query.where(Report.status == status_filter)
 
     result = await db.execute(query.order_by(Report.created_at.desc()).limit(200))
-    return [
+    items = [
         {
             "id": str(report.id),
+            "kind": "report",
             "reason": report.reason,
             "status": report.status,
             "created_at": report.created_at.isoformat(),
@@ -70,6 +72,33 @@ async def list_reports(
         }
         for report, commitment, reporter in result.all()
     ]
+
+    # Anti-sybil flags are system entries in the same queue. They have no user
+    # reporter and stay pending until a moderator reviews the verdict.
+    flagged = await db.execute(
+        select(BridgingResult, Commitment)
+        .join(Commitment, Commitment.id == BridgingResult.commitment_id)
+        .where(BridgingResult.bridging_flagged.is_(True))
+        .order_by(BridgingResult.created_at.desc())
+        .limit(200)
+    )
+    items.extend(
+        {
+            "id": f"bridging-{row.id}",
+            "kind": "bridging",
+            "reason": (
+                "Bridging cluster pair flagged: most members were created in "
+                "the same 7-day window. Verdict is under review."
+            ),
+            "status": "pending",
+            "created_at": row.created_at.isoformat(),
+            "reporter_handle": "system",
+            "commitment_id": str(commitment.id),
+            "commitment_title": commitment.title,
+        }
+        for row, commitment in flagged.all()
+    )
+    return items
 
 
 @router.post("/{report_id}/resolve", response_model=dict)

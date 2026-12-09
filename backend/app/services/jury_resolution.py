@@ -9,7 +9,7 @@ Handles:
 import uuid
 from datetime import datetime, timezone
 from collections import Counter
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.commitment import (
@@ -22,7 +22,11 @@ from app.models.commitment import (
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.bridging import BridgingResult
-from app.services.bridging import build_histories, evaluate_bridging
+from app.services.bridging import (
+    JurorAccount,
+    build_histories,
+    evaluate_bridging,
+)
 from app.services.reputation_service import recompute_reputation
 from app.services.verdict_history import record_snapshot
 
@@ -92,7 +96,9 @@ async def resolve_commitment(
     if commitment.category == CommitmentCategory.CIVIC:
         voter_ids = list(dict.fromkeys(v.juror_id for v in votes))
         history_result = await db.execute(
-            select(Vote.juror_id, Vote.commitment_id, Vote.vote)
+            select(
+                Vote.juror_id, Vote.commitment_id, Vote.vote, Vote.voted_at
+            )
             .join(Commitment, Commitment.id == Vote.commitment_id)
             .where(
                 Vote.juror_id.in_(voter_ids),
@@ -100,10 +106,67 @@ async def resolve_commitment(
                 Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
             )
         )
+        history_rows = list(history_result.all())
+        history_ids = {row[1] for row in history_rows}
+        histories = build_histories(
+            [(row[0], row[1], row[2]) for row in history_rows]
+        )
+        vote_times = {(row[0], row[1]): row[3] for row in history_rows}
+
+        ballot_counts: dict[uuid.UUID, int] = {}
+        if history_ids:
+            count_result = await db.execute(
+                select(
+                    Vote.commitment_id,
+                    func.count(func.distinct(Vote.juror_id)),
+                )
+                .where(Vote.commitment_id.in_(history_ids))
+                .group_by(Vote.commitment_id)
+            )
+            ballot_counts = {
+                commitment: count for commitment, count in count_result.all()
+            }
+
+        from app.models.user import User
+
+        account_result = await db.execute(
+            select(User.id, User.created_at, User.reputation_score).where(
+                User.id.in_(voter_ids)
+            )
+        )
+        resolved_result = await db.execute(
+            select(
+                Vote.juror_id,
+                func.count(func.distinct(Vote.commitment_id)),
+            )
+            .join(Commitment, Commitment.id == Vote.commitment_id)
+            .where(
+                Vote.juror_id.in_(voter_ids),
+                Vote.commitment_id != commitment_id,
+                Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
+            )
+            .group_by(Vote.juror_id)
+        )
+        resolved_counts = {
+            juror_id: count for juror_id, count in resolved_result.all()
+        }
+        accounts = {
+            user_id: JurorAccount(
+                created_at=created_at,
+                reputation=float(reputation or 0),
+                resolved_votes=resolved_counts.get(user_id, 0),
+            )
+            for user_id, created_at, reputation in account_result.all()
+        }
+
         outcome = evaluate_bridging(
             [(v.juror_id, v.vote) for v in votes],
-            build_histories(list(history_result.all())),
+            histories,
             category=commitment.category.value,
+            accounts=accounts,
+            now=now,
+            vote_times=vote_times,
+            ballot_voter_counts=ballot_counts,
         )
         verdict = CommitmentStatus(outcome.verdict)
         if outcome.reason:
@@ -116,6 +179,7 @@ async def resolve_commitment(
             winning_clusters=outcome.winning_clusters,
             reason=outcome.reason,
             clusters=outcome.clusters,
+            bridging_flagged=outcome.flagged,
         ))
     elif met_count > broken_count:
         verdict = CommitmentStatus.MET
