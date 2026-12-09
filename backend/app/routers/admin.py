@@ -24,6 +24,7 @@ from app.models.commitment import (
 )
 from app.models.vote import Vote
 from app.services.jury_resolution import evaluate_civic_commitment
+from app.services.quorum import ensure_quorum
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
 from app.tasks.anchor import anchor_pending_commitments
@@ -52,14 +53,15 @@ async def _void_open_ballots(
     *,
     moderator_id: uuid.UUID,
     reason: str,
-) -> int:
+) -> tuple[int, set[uuid.UUID]]:
     """Void the live ballots these jurors cast on commitments still open.
 
     The vote rows stay in the table. Quorum counts, tallies and bridging read
-    only rows with ``voided_at`` set to null.
+    only rows with ``voided_at`` set to null. Returns the voided count and the
+    affected commitment ids so the caller can restore quorum.
     """
     if not juror_ids:
-        return 0
+        return 0, set()
     rows = await db.execute(
         select(Vote)
         .join(Commitment, Commitment.id == Vote.commitment_id)
@@ -71,7 +73,7 @@ async def _void_open_ballots(
     )
     votes = list(rows.scalars().all())
     if not votes:
-        return 0
+        return 0, set()
     voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
     commitment_ids = {vote.commitment_id for vote in votes}
     for vote in votes:
@@ -86,7 +88,7 @@ async def _void_open_ballots(
     )
     for invite in invites.scalars().all():
         invite.invite_status = "revoked"
-    return len(votes)
+    return len(votes), commitment_ids
 
 
 async def _recompute_supported_verdicts(
@@ -241,7 +243,7 @@ async def resolve_bridging_flag(
             account.is_suspended = True
 
     await db.flush()
-    voided_ballots = await _void_open_ballots(
+    voided_ballots, affected_commitments = await _void_open_ballots(
         db,
         juror_ids,
         moderator_id=current_user.id,
@@ -251,6 +253,11 @@ async def resolve_bridging_flag(
             else "account_suspended"
         ),
     )
+    quorum: list[dict] = []
+    for commitment_id in affected_commitments:
+        target = await db.get(Commitment, commitment_id)
+        if target is not None:
+            quorum.append(await ensure_quorum(db, target))
     reevaluated: list[str] = []
     if req.action == "confirm_sybil":
         reevaluated = await _recompute_supported_verdicts(
@@ -266,6 +273,7 @@ async def resolve_bridging_flag(
         "excluded_accounts": len(accounts),
         "suspended_accounts": len(accounts) if req.action == "suspend_accounts" else 0,
         "voided_open_ballots": voided_ballots,
+        "quorum": quorum,
         "reevaluated_commitments": reevaluated,
     }
 

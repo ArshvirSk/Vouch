@@ -97,6 +97,10 @@ class Commitment(Base):
     appeal_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     # One replacement invite is allowed per commitment after a decline.
     replacement_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # Set when a lost quorum already earned its one 72-hour extension.
+    vote_window_extended: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     onchain_tx_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     is_public: Mapped[bool] = mapped_column(default=False, server_default="false")
     jury_pool_size: Mapped[int | None] = mapped_column(nullable=True)
