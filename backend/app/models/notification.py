@@ -33,6 +33,11 @@ class Notification(Base):
     delivery_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Optional in-app deep link, e.g. /commitment/<id> for a jury invite.
     link: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Last successful channel(s) and retry count for the outbox.
+    delivery_channel: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    delivery_attempts: Mapped[int] = mapped_column(
+        default=0, server_default=text("0")
+    )
     created_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         server_default=text("now()"),

@@ -12,6 +12,17 @@ class Settings(BaseSettings):
     resend_api_key: str | None = None
     notification_from_email: str = "Vouch <onboarding@resend.dev>"
     notification_webhook_url: str | None = None
+    public_app_url: str = "http://localhost:3000"
+
+    # WhatsApp Business delivery. Off unless provider and credentials are set.
+    # provider: disabled | twilio | meta
+    whatsapp_provider: str = "disabled"
+    twilio_account_sid: str | None = None
+    twilio_auth_token: str | None = None
+    twilio_whatsapp_from: str | None = None
+    whatsapp_access_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_api_version: str = "v20.0"
 
     # Best-effort per-IP rate limiting (single process; use Redis for a
     # multi-instance deployment).

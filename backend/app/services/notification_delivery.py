@@ -1,8 +1,12 @@
 """Deliver pending notifications through optional external channels.
 
-Nothing is sent unless Resend or a webhook is configured, so local tests and
-deployments without credentials keep working. Delivery is off the request
-path: the scheduler (or POST /admin/run-jobs) drains the outbox.
+Nothing is sent unless Resend, WhatsApp, or a webhook is configured, so local
+tests and deployments without credentials keep working. Delivery is off the
+request path: the scheduler (or POST /admin/run-jobs) drains the outbox.
+
+The user's preferred direct channel is tried first, then the other direct
+channel, then the webhook integration sink. A successful delivery records the
+channel and clears the error; a failed run increments the retry count.
 """
 
 import logging
@@ -15,37 +19,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.notification import Notification
 from app.models.user import User
+from app.services.notification_providers import build_providers, direct_channel_order
 
 logger = logging.getLogger(__name__)
 
 
-async def _send_email(client: httpx.AsyncClient, to: str, message: str) -> None:
-    settings = get_settings()
-    response = await client.post(
-        "https://api.resend.com/emails",
-        headers={"Authorization": f"Bearer {settings.resend_api_key}"},
-        json={
-            "from": settings.notification_from_email,
-            "to": [to],
-            "subject": "Vouch notification",
-            "text": message,
-        },
-    )
-    response.raise_for_status()
-
-
-async def _send_webhook(client: httpx.AsyncClient, to: str, message: str) -> None:
-    settings = get_settings()
-    response = await client.post(
-        settings.notification_webhook_url,
-        json={"to": to, "message": message},
-    )
-    response.raise_for_status()
-
-
 async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> dict:
     settings = get_settings()
-    if not settings.resend_api_key and not settings.notification_webhook_url:
+    providers = build_providers(settings)
+    if not any(p.enabled for p in providers.values()):
         return {"configured": False, "delivered": 0, "failed": 0}
 
     query = (
@@ -55,10 +37,6 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
         .order_by(Notification.created_at.asc())
         .limit(limit)
     )
-    if not settings.notification_webhook_url:
-        # With email-only delivery, a user without a usable address has no
-        # channel. Treat blank addresses as missing, not deliverable.
-        query = query.where(User.email.is_not(None), User.email != "")
     result = await db.execute(query)
     rows = result.all()
     delivered = 0
@@ -66,26 +44,40 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
 
     async with httpx.AsyncClient(timeout=10) as client:
         for notification, user in rows:
+            notification.delivery_attempts = (notification.delivery_attempts or 0) + 1
             errors: list[str] = []
-            sent = False
+            sent_channels: list[str] = []
+            direct_attempted = False
 
-            if settings.resend_api_key and user.email:
+            for channel in direct_channel_order(user.preferred_channel):
+                provider = providers.get(channel)
+                if provider is None or not provider.enabled or not provider.can_send(user):
+                    continue
+                direct_attempted = True
                 try:
-                    await _send_email(client, user.email, notification.message)
-                    sent = True
+                    await provider.send(client, user, notification.message, notification.link)
+                    sent_channels.append(channel)
+                    break
                 except Exception as exc:  # noqa: BLE001 - try the next channel
-                    errors.append(f"email: {exc}")
+                    errors.append(f"{channel}: {exc}")
 
-            if settings.notification_webhook_url:
+            webhook = providers["webhook"]
+            if webhook.enabled:
                 try:
-                    await _send_webhook(
-                        client, user.email or user.handle, notification.message
-                    )
-                    sent = True
+                    await webhook.send(client, user, notification.message, notification.link)
+                    sent_channels.append("webhook")
                 except Exception as exc:  # noqa: BLE001 - keep the outbox moving
                     errors.append(f"webhook: {exc}")
 
-            if errors:
+            if not direct_attempted and not webhook.enabled:
+                errors.append("no delivery channel: add an email, phone number, or webhook")
+
+            if sent_channels:
+                notification.delivered_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                notification.delivery_channel = ",".join(sent_channels)[:100]
+                notification.delivery_error = None
+                delivered += 1
+            else:
                 notification.delivery_error = "; ".join(errors)[:500]
                 failed += 1
                 logger.warning(
@@ -93,12 +85,6 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
                     notification.id,
                     notification.delivery_error,
                 )
-            if sent:
-                notification.delivered_at = datetime.now(timezone.utc).replace(
-                    tzinfo=None
-                )
-                notification.delivery_error = None
-                delivered += 1
 
     await db.commit()
     return {"configured": True, "delivered": delivered, "failed": failed}

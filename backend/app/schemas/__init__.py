@@ -29,6 +29,9 @@ class UserPublic(BaseModel):
     reputation_score: float
     current_streak: int = 0
     ward: str | None = None
+    preferred_channel: str = "email"
+    locale: str = "en"
+    phone_number: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

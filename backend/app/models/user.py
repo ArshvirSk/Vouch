@@ -40,6 +40,16 @@ class User(Base):
     # India PRD §5 — self-declared ward/constituency (civic vote eligibility)
     ward: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
+    # Notification preference and UI locale. Hindi/Marathi drafts need review.
+    preferred_channel: Mapped[str] = mapped_column(
+        String(20), default="email", server_default=text("'email'")
+    )
+    locale: Mapped[str] = mapped_column(
+        String(5), default="en", server_default=text("'en'")
+    )
+    # E.164 number for WhatsApp delivery, e.g. +919876543210.
+    phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     # Relationships
     commitments = relationship(
         "Commitment",

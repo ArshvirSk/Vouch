@@ -26,6 +26,9 @@ class UserUpdate(BaseModel):
     """Fields a user may change about their own profile."""
 
     ward: str | None = Field(default=None, max_length=120)
+    preferred_channel: str | None = Field(default=None, pattern="^(email|whatsapp|webhook)$")
+    locale: str | None = Field(default=None, pattern="^(en|hi|mr)$")
+    phone_number: str | None = Field(default=None, max_length=20)
 
 
 @router.get("/me", response_model=UserPublic)
@@ -48,6 +51,13 @@ async def update_me(
     if payload.ward is not None:
         cleaned = payload.ward.strip()
         current_user.ward = cleaned or None
+    if payload.preferred_channel is not None:
+        current_user.preferred_channel = payload.preferred_channel
+    if payload.locale is not None:
+        current_user.locale = payload.locale
+    if payload.phone_number is not None:
+        cleaned = payload.phone_number.strip()
+        current_user.phone_number = cleaned or None
     await db.commit()
     await db.refresh(current_user)
     return UserPublic.model_validate(current_user)
