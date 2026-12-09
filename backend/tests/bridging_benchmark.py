@@ -19,6 +19,7 @@ from app.services.bridging import (
 )
 
 PROMISES = 30
+SWING_GROUP = -1
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Dataset:
     rows: list[tuple[uuid.UUID, uuid.UUID, VoteChoice]]
     jurors: list[uuid.UUID]
     truth: dict[uuid.UUID, int]
+    swing_jurors: frozenset[uuid.UUID] = frozenset()
 
 
 def generate_dataset(
@@ -35,34 +37,48 @@ def generate_dataset(
     groups: int = 3,
     group_size: int = 5,
     promises: int = PROMISES,
-    coverage: tuple[float, float] = (0.50, 0.70),
+    coverage: float | tuple[float, float] = (0.50, 0.70),
+    swing_ratio: float = 0.0,
+    mixed_topic: bool = False,
 ) -> Dataset:
-    """Plant ``groups`` blocs with hidden lean profiles and random coverage.
+    """Plant blocs with hidden lean profiles and random ballot coverage.
 
-    Each juror votes on 50-70% of the promises. A hidden lean profile sets the
-    base choice per promise, then ``noise`` flips it (met <-> broken).
-    Group 0 supports every promise, group 1 supports the first third, and
-    group 2 supports the middle third. The profiles disagree with each other
-    on about two thirds of the promises, so the groups are separable.
+    ``coverage`` is either one rate for every juror or a uniform range. A
+    hidden lean profile sets the base choice per promise, then ``noise`` flips
+    it (met <-> broken). Group 0 supports every promise, group 1 supports the
+    first third, group 2 the middle third, and group 3 alternates.
+
+    ``swing_ratio`` replaces that fraction of jurors with independents who
+    vote 50/50. They get truth label -1 and should stay out of blocs.
+
+    ``mixed_topic`` flips each group's lean on the last third of promises, so
+    a group is not defined by one fixed direction.
     """
     rng = random.Random(seed)
     commitments = [uuid.uuid4() for _ in range(promises)]
     rows: list[tuple[uuid.UUID, uuid.UUID, VoteChoice]] = []
     jurors: list[uuid.UUID] = []
     truth: dict[uuid.UUID, int] = {}
+    swing: set[uuid.UUID] = set()
+    total_jurors = groups * group_size
+    swing_count = round(total_jurors * swing_ratio)
 
     for group in range(groups):
         for _ in range(group_size):
             juror = uuid.uuid4()
             jurors.append(juror)
             truth[juror] = group
-            rate = rng.uniform(*coverage)
+            rate = (
+                coverage
+                if isinstance(coverage, (int, float))
+                else rng.uniform(*coverage)
+            )
             for commitment_id in commitments:
                 if rng.random() > rate:
                     continue
                 vote = (
                     VoteChoice.MET
-                    if _lean_profile(group, commitment_id, commitments)
+                    if _lean_profile(group, commitment_id, commitments, mixed_topic)
                     else VoteChoice.BROKEN
                 )
                 if rng.random() < noise:
@@ -73,26 +89,52 @@ def generate_dataset(
                     )
                 rows.append((juror, commitment_id, vote))
 
-    return Dataset(rows=rows, jurors=jurors, truth=truth)
+    for index in range(swing_count):
+        juror = uuid.uuid4()
+        jurors.append(juror)
+        truth[juror] = SWING_GROUP
+        swing.add(juror)
+        rate = (
+            coverage
+            if isinstance(coverage, (int, float))
+            else rng.uniform(*coverage)
+        )
+        for commitment_id in commitments:
+            if rng.random() > rate:
+                continue
+            vote = VoteChoice.MET if rng.random() < 0.5 else VoteChoice.BROKEN
+            rows.append((juror, commitment_id, vote))
+
+    return Dataset(
+        rows=rows,
+        jurors=jurors,
+        truth=truth,
+        swing_jurors=frozenset(swing),
+    )
 
 
 def _lean_profile(
-    group: int, commitment_id: uuid.UUID, commitments: list[uuid.UUID]
+    group: int,
+    commitment_id: uuid.UUID,
+    commitments: list[uuid.UUID],
+    mixed_topic: bool = False,
 ) -> bool:
     index = commitments.index(commitment_id)
     third = len(commitments) / 3
     if group == 0:
-        return True
-    if group == 1:
-        return index < third
-    if group == 2:
-        return third <= index < 2 * third
-    return index % 2 == 0
+        base = True
+    elif group == 1:
+        base = index < third
+    elif group == 2:
+        base = third <= index < 2 * third
+    else:
+        base = index % 2 == 0
+    if mixed_topic and index >= 2 * third:
+        return not base
+    return base
 
 
-def adjusted_rand_index(
-    truth: list[int], predicted: list[int]
-) -> float:
+def adjusted_rand_index(truth: list[int], predicted: list[int]) -> float:
     """Adjusted Rand index, implemented without scikit-learn.
 
     ``1.0`` is a perfect match, ``0.0`` is chance-level agreement.
@@ -111,9 +153,7 @@ def adjusted_rand_index(
         table[(t, p)] = table.get((t, p), 0) + 1
     pairs = sum(choose2(count) for count in table.values())
     truth_pairs = sum(choose2(count) for count in _counts(truth).values())
-    predicted_pairs = sum(
-        choose2(count) for count in _counts(predicted).values()
-    )
+    predicted_pairs = sum(choose2(count) for count in _counts(predicted).values())
     total_pairs = choose2(n)
     expected = truth_pairs * predicted_pairs / total_pairs
     maximum = (truth_pairs + predicted_pairs) / 2.0
@@ -129,12 +169,20 @@ def _counts(labels: list[int]) -> dict[int, int]:
     return counts
 
 
-def cluster_labels(dataset: Dataset, *, threshold: float, min_shared: int) -> list[int]:
+def clusters_for(
+    dataset: Dataset, *, threshold: float, min_shared: int
+) -> list[list[uuid.UUID]]:
     histories = build_histories(dataset.rows)
     matrix = build_similarity_matrix(
         histories, dataset.jurors, min_shared=min_shared
     )
-    clusters = cluster_jurors(dataset.jurors, matrix, threshold=threshold)
+    return cluster_jurors(dataset.jurors, matrix, threshold=threshold)
+
+
+def cluster_labels(
+    dataset: Dataset, *, threshold: float, min_shared: int
+) -> list[int]:
+    clusters = clusters_for(dataset, threshold=threshold, min_shared=min_shared)
     label_by_juror = {
         juror: index
         for index, cluster in enumerate(clusters)
@@ -149,3 +197,32 @@ def score(dataset: Dataset, *, threshold: float, min_shared: int) -> float:
     )
     truth = [dataset.truth[juror] for juror in dataset.jurors]
     return adjusted_rand_index(truth, predicted)
+
+
+def metrics(
+    dataset: Dataset, *, threshold: float, min_shared: int
+) -> tuple[float, float, float]:
+    """Return (ARI, swing-in-cluster rate, unclustered-juror rate)."""
+    clusters = clusters_for(dataset, threshold=threshold, min_shared=min_shared)
+    label_by_juror = {
+        juror: index
+        for index, cluster in enumerate(clusters)
+        for juror in cluster
+    }
+    sizes = {index: len(cluster) for index, cluster in enumerate(clusters)}
+    truth = [dataset.truth[juror] for juror in dataset.jurors]
+    predicted = [label_by_juror[juror] for juror in dataset.jurors]
+    ari = adjusted_rand_index(truth, predicted)
+    if dataset.swing_jurors:
+        swing_in_cluster = sum(
+            1
+            for juror in dataset.swing_jurors
+            if sizes[label_by_juror[juror]] > 1
+        ) / len(dataset.swing_jurors)
+    else:
+        swing_in_cluster = 0.0
+    singleton_jurors = sum(
+        1 for cluster in clusters if len(cluster) == 1 for _ in cluster
+    )
+    unclustered = singleton_jurors / len(dataset.jurors)
+    return ari, swing_in_cluster, unclustered

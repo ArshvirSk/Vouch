@@ -68,12 +68,15 @@ class Settings(BaseSettings):
     # How many recent public commitments to include in a contradiction check
     contradiction_ledger_size: int = 100
 
-    # Bridging defaults from backend/scripts/bridging_bench.py (K=3 groups of
-    # 5, N=30, 50-70% coverage, 10 seeds): threshold 0.60 gives mean ARI 0.981
-    # at 10% noise and 0.615 at 20%; 0.65 drops to 0.960 / 0.539. min_shared
-    # 2-5 ties, so 3 keeps the cold-start guard without losing recovery.
+    # Bridging defaults from backend/scripts/bridging_bench.py: 7 worlds x
+    # coverage 10/25/50/70%, 20 seeds, N=30. The worst-case score over worlds
+    # at coverage >=25% picks threshold 0.65 / min_shared 3 (0.046); 0.60/3
+    # scores 0.041 and 0.55/3 scores 0.040. 0.65 wins because the 30%-noise
+    # world loses less: its 25%-coverage mean is 0.05 versus 0.04/0.03. The
+    # 10% world is a cold-start floor (<=3 ballots per juror), so min_shared
+    # 4-6 are identical there by arithmetic; it cannot pick the defaults.
     # Changing these without re-running the benchmark risks merging blocs.
-    bridging_agreement_threshold: float = 0.60
+    bridging_agreement_threshold: float = 0.65
     bridging_min_shared_ballots: int = 3
 
     # Anti-sybil guards. Eligibility keeps fresh or low-reputation accounts out
