@@ -41,6 +41,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # PostgreSQL cannot remove one enum value. MILESTONE_DUE stays until the
+    # type is dropped at base; an unused value is harmless on the way down.
     op.drop_index("ix_milestones_target_date", table_name="milestones")
     op.drop_index("ix_milestones_commitment", table_name="milestones")
     op.drop_table("milestones")
