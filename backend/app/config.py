@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     # How many recent public commitments to include in a contradiction check
     contradiction_ledger_size: int = 100
 
+    # Bridging defaults from backend/scripts/bridging_bench.py (K=3 groups of
+    # 5, N=30, 50-70% coverage, 10 seeds): threshold 0.60 gives mean ARI 0.981
+    # at 10% noise and 0.615 at 20%; 0.65 drops to 0.960 / 0.539. min_shared
+    # 2-5 ties, so 3 keeps the cold-start guard without losing recovery.
+    # Changing these without re-running the benchmark risks merging blocs.
+    bridging_agreement_threshold: float = 0.60
+    bridging_min_shared_ballots: int = 3
+
     # Reputation
     reputation_recompute_interval_minutes: int = 15
     reputation_decay_factor: float = 0.95  # per-event decay for older events

@@ -14,10 +14,13 @@ from dataclasses import dataclass
 from itertools import combinations
 import uuid
 
+from app.config import get_settings
 from app.models.vote import VoteChoice
 
-MIN_SHARED_BALLOTS = 3
-AGREEMENT_THRESHOLD = 2 / 3
+_SETTINGS = get_settings()
+# Defaults are benchmarked by backend/scripts/bridging_bench.py.
+MIN_SHARED_BALLOTS = _SETTINGS.bridging_min_shared_ballots
+AGREEMENT_THRESHOLD = _SETTINGS.bridging_agreement_threshold
 MIN_CIVIC_JURORS = 3
 
 
