@@ -399,6 +399,8 @@ async def test_suspended_user_token_is_rejected(db, monkeypatch):
         "app.auth.get_settings",
         lambda: Settings(dev_auth=True, environment="development"),
     )
+    monkeypatch.setenv("VOUCH_DEV_AUTH", "true")
+    monkeypatch.delenv("VOUCH_ENV", raising=False)
     with pytest.raises(HTTPException) as exc:
         await _dev_user(suspended.handle, db)
     assert exc.value.status_code == 403

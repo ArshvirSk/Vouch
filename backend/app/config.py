@@ -1,3 +1,5 @@
+import os
+
 from pydantic_settings import BaseSettings
 from functools import lru_cache
 
@@ -29,9 +31,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     auth_rate_limit_per_minute: int = 10
 
-    # Local end-to-end escape hatch. Only honoured when environment is
-    # "development"; lets tests authenticate with X-Dev-User instead of a
-    # real Privy token. Never enable this in production.
+    # Local end-to-end escape hatch. Defaults to false and needs an explicit
+    # VOUCH_DEV_AUTH=true env flag; it is only honoured when the runtime
+    # environment is "development". Startup fails if it is set while
+    # VOUCH_ENV=production.
     dev_auth: bool = False
 
     # Database
@@ -115,6 +118,34 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         env_prefix = "VOUCH_"
+
+
+TRUE_VALUES = {"1", "true", "yes", "on"}
+PRODUCTION_VALUES = {"production", "prod"}
+
+
+def dev_auth_enabled(settings: Settings) -> bool:
+    """Dev auth needs the setting AND an explicit VOUCH_DEV_AUTH env flag.
+
+    The setting alone is not enough, so a stray config file cannot open the
+    X-Dev-User escape hatch.
+    """
+    if not settings.dev_auth:
+        return False
+    return os.environ.get("VOUCH_DEV_AUTH", "").strip().lower() in TRUE_VALUES
+
+
+def runtime_environment(settings: Settings) -> str:
+    """VOUCH_ENV wins over the configured environment when both are set."""
+    return (os.environ.get("VOUCH_ENV") or settings.environment or "").strip().lower()
+
+
+def ensure_safe_runtime(settings: Settings) -> None:
+    """Refuse to start with dev auth turned on in production."""
+    if settings.dev_auth and runtime_environment(settings) in PRODUCTION_VALUES:
+        raise RuntimeError(
+            "VOUCH_DEV_AUTH must not be set when VOUCH_ENV=production"
+        )
 
 
 @lru_cache()

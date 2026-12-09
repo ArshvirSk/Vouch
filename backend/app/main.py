@@ -16,7 +16,7 @@ from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.services.notification_delivery import deliver_pending_notifications
 from app.database import AsyncSessionLocal, get_db
-from app.config import get_settings
+from app.config import ensure_safe_runtime, get_settings
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.observability import (
     RequestContextMiddleware,
@@ -41,10 +41,7 @@ scheduler = AsyncIOScheduler()
 async def lifespan(app: FastAPI):
     """Startup/shutdown lifecycle — starts the deadline scheduler."""
     settings = get_settings()
-    if settings.dev_auth and settings.environment != "development":
-        raise RuntimeError(
-            "VOUCH_DEV_AUTH is only allowed when VOUCH_ENVIRONMENT=development"
-        )
+    ensure_safe_runtime(settings)
 
     scheduler.add_job(process_deadlines, "interval", minutes=5, id="deadline_worker")
     scheduler.add_job(select_public_juries, "interval", minutes=15, id="jury_selection")

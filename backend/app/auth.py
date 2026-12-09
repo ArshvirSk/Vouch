@@ -12,7 +12,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.config import get_settings
+from app.config import dev_auth_enabled, get_settings, runtime_environment
 from app.database import get_db
 from app.models.user import User
 
@@ -100,7 +100,11 @@ async def _user_for_token(token: str, db: AsyncSession) -> User:
 async def _dev_user(handle: str | None, db: AsyncSession) -> User | None:
     """Resolve X-Dev-User only in an explicitly-enabled development runtime."""
     settings = get_settings()
-    if not handle or not settings.dev_auth or settings.environment != "development":
+    if (
+        not handle
+        or not dev_auth_enabled(settings)
+        or runtime_environment(settings) != "development"
+    ):
         return None
     result = await db.execute(select(User).where(User.handle == handle))
     user = result.scalar_one_or_none()
