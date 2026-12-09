@@ -6,8 +6,8 @@ const SHOTS = path.join(process.cwd(), "e2e", "screenshots");
 fs.mkdirSync(SHOTS, { recursive: true });
 
 const COMMITMENT = {
-  id: "demo-1",
-  author_id: "user-1",
+  id: "11111111-1111-4111-8111-111111111111",
+  author_id: "22222222-2222-4222-8222-222222222222",
   accountable_id: null,
   title: "Repair 12 streetlights on Market Road",
   description: "Demo Ward 12 civic promise for the UI smoke test.",
@@ -31,7 +31,7 @@ const COMMITMENT = {
   evidence_count: 1,
   vote_count: 0,
   author: {
-    id: "user-1",
+    id: "22222222-2222-4222-8222-222222222222",
     handle: "demo_resident",
     reputation_score: 42,
     current_streak: 2,
@@ -62,145 +62,101 @@ const TRANSLATIONS = {
 
 type Locale = keyof typeof TRANSLATIONS;
 
+const VIEWPORTS = [
+  { name: "desktop", width: 1280, height: 900 },
+  { name: "360", width: 360, height: 740 },
+  { name: "390", width: 390, height: 844 },
+] as const;
+
+const API_FIXTURES = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), "e2e", "fixtures", "api-responses.json"), "utf8")
+) as Record<string, unknown>;
+
 async function mockApi(page: Page) {
   await page.route("http://localhost:8000/**", async (route) => {
-    const url = new URL(route.request().url());
-    const pathname = url.pathname;
-    const json = (body: unknown) => route.fulfill({ status: 200, json: body });
-
-    if (pathname === "/commitments") {
-      return json({ commitments: [COMMITMENT], total: 1 });
-    }
-    if (pathname === "/commitments/demo-1") return json(COMMITMENT);
-    if (pathname === "/commitments/demo-1/evidence") {
-      return json([
-        {
-          id: "ev-1",
-          commitment_id: "demo-1",
-          submitter_id: "user-1",
-          type: "text",
-          content: "Ward engineer marked all 12 lights as working.",
-          content_hash: "hash",
-          submitted_at: "2026-12-01T00:00:00",
-        },
-      ]);
-    }
-    if (pathname === "/commitments/demo-1/jury-pool") {
-      return json({
-        pool_size: 5,
-        target_size: 5,
-        user_has_joined: false,
-        user_staked_amount: 0,
-        available_stake: 10,
-        eligible: true,
-        reason: null,
-      });
-    }
-    if (pathname === "/commitments/demo-1/verdict-history") {
-      return json({
-        commitment_id: "demo-1",
-        juror_count: 5,
-        snapshots: [
-          {
-            id: "snap-1",
-            met: 3,
-            broken: 1,
-            abstain: 1,
-            jurors: 5,
-            event_label: "Voting opened",
-            event_type: "status",
-            created_at: "2026-12-01T00:00:00",
-          },
-          {
-            id: "snap-2",
-            met: 4,
-            broken: 1,
-            abstain: 0,
-            jurors: 5,
-            event_label: "Jury verdict",
-            event_type: "status",
-            created_at: "2026-12-02T00:00:00",
-          },
-        ],
-      });
-    }
-    if (pathname === "/commitments/demo-1/bridging") {
-      return json({
-        commitment_id: "demo-1",
-        category: "civic",
-        latest: {
-          id: "br-1",
-          commitment_id: "demo-1",
-          verdict: "met",
-          applied: false,
-          cluster_count: 0,
-          winning_clusters: 0,
-          reason: "insufficient_history",
-          clusters: [],
-          created_at: "2026-12-01T00:00:00",
-        },
-        history: [],
-      });
-    }
-    if (pathname.endsWith("/votes")) return json([]);
-    if (pathname === "/notifications") return json([]);
-    if (pathname === "/area/wards") return json([]);
-    if (pathname === "/area/activity") {
-      return json({
-        area: {
-          ward: "Demo Ward 12",
-          pincodes: [],
-          center: { lat: null, lng: null },
-          radius_km: 5,
-        },
-        civic_count: 1,
-        vendor_count: 0,
-        in_verification_count: 1,
-        in_verification_civic: 1,
-        in_verification_vendor: 0,
-        pins: [],
-      });
-    }
-    if (pathname === "/saved") return json([]);
-    return json({});
+    const pathname = new URL(route.request().url()).pathname;
+    const body = API_FIXTURES[pathname];
+    if (body !== undefined) return route.fulfill({ status: 200, json: body });
+    return route.fulfill({ status: 200, json: {} });
   });
 }
 
 async function checkLayout(page: Page, label: string) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(100);
   const issues = await page.evaluate(() => {
     const found: string[] = [];
+    const viewportWidth = window.innerWidth;
+    const mobile = viewportWidth <= 960;
+    const doc = document.documentElement;
+    if (doc.scrollWidth > viewportWidth + 1) {
+      found.push(`page horizontal scroll: ${doc.scrollWidth}px > ${viewportWidth}px`);
+      if (mobile) {
+        for (const element of Array.from(document.querySelectorAll("body *"))) {
+          const node = element as HTMLElement;
+          const rect = node.getBoundingClientRect();
+          if (rect.right > viewportWidth + 1 && rect.width > 0) {
+            found.push(
+              `wide ${node.tagName}.${node.className || "-"}: right=${Math.round(rect.right)} left=${Math.round(rect.left)} width=${Math.round(rect.width)} html=${node.outerHTML.slice(0, 120)}`
+            );
+          }
+        }
+      }
+    }
+
+    const nav = document.querySelector(".mobile-nav") as HTMLElement | null;
+    const navStyle = nav ? window.getComputedStyle(nav) : null;
+    const navRect = nav && navStyle?.display !== "none" ? nav.getBoundingClientRect() : null;
+    if (navRect && navRect.bottom > window.innerHeight + 1) {
+      found.push(`bottom nav exceeds viewport: ${navRect.bottom}px`);
+    }
+
     for (const element of Array.from(document.querySelectorAll("body *"))) {
       const node = element as HTMLElement;
       const style = window.getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden") continue;
       if (node.clientWidth === 0 || node.clientHeight === 0) continue;
-      if (!(node.textContent || "").trim()) continue;
-      const horizontal = node.scrollWidth > node.clientWidth + 1;
-      const vertical = node.scrollHeight > node.clientHeight + 1;
-      if (
-        (horizontal || vertical) &&
-        style.overflowX !== "hidden" &&
-        style.overflowX !== "auto" &&
-        style.overflowX !== "scroll" &&
-        style.overflowY !== "hidden" &&
-        style.overflowY !== "auto" &&
-        style.overflowY !== "scroll"
-      ) {
-        const text = (node.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
-        found.push(`${node.tagName}.${node.className || "-"}: ${text}`);
+      if (node.closest("[aria-hidden='true']")) continue;
+      const text = (node.textContent || "").trim().replace(/\s+/g, " ");
+      if (!text) continue;
+
+      const clippedX =
+        node.scrollWidth > node.clientWidth + 1 &&
+        (style.overflowX === "hidden" || style.overflowX === "clip");
+      const clippedY =
+        node.scrollHeight > node.clientHeight + 1 &&
+        (style.overflowY === "hidden" || style.overflowY === "clip");
+      if (mobile && (clippedX || clippedY)) {
+        found.push(`clipped text ${node.tagName}.${node.className || "-"}: ${text.slice(0, 60)}`);
+      }
+
+      const clickable = node.matches("button, select, a.btn, [role='button'], .mobile-nav-item");
+      if (mobile && clickable && style.pointerEvents !== "none") {
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && rect.height < 44) {
+          found.push(`small tap target ${node.tagName}.${node.className || "-"}: ${Math.round(rect.height)}px`);
+        }
+        if (navRect && !nav?.contains(node) && rect.top < navRect.bottom && rect.bottom > navRect.top) {
+          found.push(`overlaps bottom nav ${node.tagName}.${node.className || "-"}: ${text.slice(0, 40)}`);
+        }
       }
     }
-    return found.slice(0, 10);
+    return Array.from(new Set(found)).slice(0, 20);
   });
+  await page.evaluate(() => window.scrollTo(0, 0));
   if (issues.length) {
     console.log(`LAYOUT ${label}: ${JSON.stringify(issues)}`);
   }
   return issues;
 }
 
-async function contextFor(browser: import("@playwright/test").Browser, locale: Locale) {
+async function contextFor(
+  browser: import("@playwright/test").Browser,
+  locale: Locale,
+  viewport: { width: number; height: number }
+) {
   const context: BrowserContext = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: viewport.width, height: viewport.height },
   });
   await context.addInitScript((value) => {
     localStorage.setItem("vouch_locale", value);
@@ -208,42 +164,50 @@ async function contextFor(browser: import("@playwright/test").Browser, locale: L
   return context;
 }
 
-test("smoke en/hi/mr: home, create, commitment, voting", async ({ browser }) => {
+test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
+  test.setTimeout(180_000);
   const report: Record<string, unknown> = {};
 
-  for (const locale of ["en", "hi", "mr"] as Locale[]) {
-    const context = await contextFor(browser, locale);
-    const page = await context.newPage();
-    await mockApi(page);
-    const copy = TRANSLATIONS[locale];
-    const localeReport: Record<string, unknown> = {};
+  for (const viewport of VIEWPORTS) {
+    const viewportReport: Record<string, unknown> = {};
+    for (const locale of ["en", "hi", "mr"] as Locale[]) {
+      const context = await contextFor(browser, locale, viewport);
+      const page = await context.newPage();
+      await mockApi(page);
+      const copy = TRANSLATIONS[locale];
+      const localeReport: Record<string, unknown> = {};
+      const prefix = `${viewport.name}-${locale}`;
 
-    await page.goto("/");
-    await expect(page.getByText(copy.recent).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOTS, `${locale}-home.png`), fullPage: true });
-    localeReport.home = await checkLayout(page, `${locale}-home`);
+      await page.goto("/");
+      await expect(page.getByText(copy.recent).first()).toBeVisible();
+      await page.screenshot({ path: path.join(SHOTS, `${prefix}-home.png`), fullPage: true });
+      localeReport.home = await checkLayout(page, `${prefix}-home`);
 
-    await page.goto("/create");
-    await expect(page.getByText(copy.create).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOTS, `${locale}-create.png`), fullPage: true });
-    localeReport.create = await checkLayout(page, `${locale}-create`);
+      await page.goto("/create");
+      await expect(page.getByText(copy.create).first()).toBeVisible();
+      await page.screenshot({ path: path.join(SHOTS, `${prefix}-create.png`), fullPage: true });
+      localeReport.create = await checkLayout(page, `${prefix}-create`);
 
-    await page.goto("/commitment/demo-1");
-    await expect(page.getByText(COMMITMENT.title).first()).toBeVisible();
-    await page.screenshot({
-      path: path.join(SHOTS, `${locale}-commitment.png`),
-      fullPage: true,
-    });
-    localeReport.commitment = await checkLayout(page, `${locale}-commitment`);
+      await page.goto("/commitment/11111111-1111-4111-8111-111111111111");
+      await expect(page.getByText(COMMITMENT.title).first()).toBeVisible();
+      await page.screenshot({
+        path: path.join(SHOTS, `${prefix}-commitment.png`),
+        fullPage: true,
+      });
+      localeReport.commitment = await checkLayout(page, `${prefix}-commitment`);
 
-    await page.goto("/ui-smoke");
-    await expect(page.getByText(copy.cast).first()).toBeVisible();
-    await expect(page.getByText(copy.met).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOTS, `${locale}-voting.png`), fullPage: true });
-    localeReport.voting = await checkLayout(page, `${locale}-voting`);
+      await page.goto("/ui-smoke");
+      await expect(page.getByText(copy.cast).first()).toBeVisible();
+      await expect(page.getByText(copy.met).first()).toBeVisible();
+      await page.screenshot({ path: path.join(SHOTS, `${prefix}-voting.png`), fullPage: true });
+      localeReport.voting = await checkLayout(page, `${prefix}-voting`);
 
-    report[locale] = localeReport;
-    await context.close();
+      const pageIssues = Object.values(localeReport).flat() as string[];
+      expect(pageIssues, `${prefix} layout`).toEqual([]);
+      viewportReport[locale] = localeReport;
+      await context.close();
+    }
+    report[viewport.name] = viewportReport;
   }
 
   fs.writeFileSync(

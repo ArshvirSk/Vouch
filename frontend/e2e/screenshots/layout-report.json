@@ -1,20 +1,62 @@
 {
-  "en": {
-    "home": [],
-    "create": [],
-    "commitment": [],
-    "voting": []
+  "360": {
+    "en": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "hi": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "mr": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    }
   },
-  "hi": {
-    "home": [],
-    "create": [],
-    "commitment": [],
-    "voting": []
+  "390": {
+    "en": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "hi": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "mr": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    }
   },
-  "mr": {
-    "home": [],
-    "create": [],
-    "commitment": [],
-    "voting": []
+  "desktop": {
+    "en": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "hi": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    },
+    "mr": {
+      "home": [],
+      "create": [],
+      "commitment": [],
+      "voting": []
+    }
   }
 }

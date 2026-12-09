@@ -103,6 +103,7 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
                 {typeLabel}
               </span>
               <h3
+                className="feed-card-title"
                 style={{
                   fontSize: "var(--font-subtitle)",
                   fontWeight: 600,
@@ -155,6 +156,7 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
 
           {/* Quoted commitment text */}
           <p
+            className="feed-card-condition"
             style={{
               fontStyle: "italic",
               color: "var(--text-secondary)",

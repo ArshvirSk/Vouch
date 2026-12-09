@@ -268,8 +268,8 @@ export function VerdictOverview({
   jurorCount: number;
 }) {
   return (
-    <div style={{ display: "flex", gap: "16px", alignItems: "stretch" }}>
-      <div className="card" style={{ flex: "2 1 0%", padding: "18px", minWidth: 0 }}>
+    <div className="verdict-overview" style={{ display: "flex", gap: "16px", alignItems: "stretch" }}>
+      <div className="card verdict-chart-card" style={{ flex: "2 1 0%", padding: "18px", minWidth: 0 }}>
         <h3 style={{ fontSize: "var(--font-body)", fontWeight: 700, margin: "0 0 4px" }}>Public Verdict Over Time</h3>
         <p style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)", margin: "0 0 12px" }}>
           How people's opinions have changed as new evidence came in.
@@ -281,7 +281,7 @@ export function VerdictOverview({
         )}
       </div>
 
-      <div className="card" style={{ flex: "1 1 0%", padding: "18px", minWidth: "260px" }}>
+      <div className="card verdict-current-card" style={{ flex: "1 1 0%", padding: "18px", minWidth: "260px" }}>
         <h3 style={{ fontSize: "var(--font-body)", fontWeight: 700, margin: "0 0 14px" }}>Current Verdict</h3>
         <CurrentVerdictDonut votes={votes} jurorCount={jurorCount} />
       </div>

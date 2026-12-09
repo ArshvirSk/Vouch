@@ -25,6 +25,7 @@ import {
   Star,
   ShieldCheck,
   Vote,
+  Plus,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useI18n, type Locale, type MessageKey } from "@/lib/i18n";
@@ -187,6 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             <Link
               href="/explore"
+              className="topbar-explore"
               style={{
                 color: "var(--text-secondary)",
                 textDecoration: "none",
@@ -198,7 +200,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NotificationBell />
             <Link
               href="/create"
-              className="btn btn-primary"
+              className="btn btn-primary topbar-create"
               style={{ padding: "8px 18px", fontSize: "var(--font-caption)" }}
             >
               {t("shell.newCommitment")}
@@ -288,6 +290,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      <nav className="mobile-nav" aria-label="Mobile primary navigation">
+        {NAV_MAIN.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`mobile-nav-item ${isActive(item.href, item.exact) ? "active" : ""}`}
+          >
+            <item.icon size={20} />
+            <span>{t(item.labelKey)}</span>
+          </Link>
+        ))}
+        <Link
+          href="/create"
+          className={`mobile-nav-item ${isActive("/create") ? "active" : ""}`}
+        >
+          <Plus size={20} />
+          <span>{t("shell.createShort")}</span>
+        </Link>
+      </nav>
     </div>
   );
 }

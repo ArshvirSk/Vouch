@@ -114,6 +114,7 @@ export function HomeRightRail() {
 
   return (
     <aside
+      className="home-rail"
       style={{
         width: "380px",
         flexShrink: 0,
@@ -197,6 +198,7 @@ export function HomeRightRail() {
                 {title}
               </span>
               <span
+                className="rail-quick-sub"
                 style={{
                   display: "block",
                   fontSize: "11px",
@@ -403,6 +405,7 @@ export function HomeRightRail() {
         {/* Real map preview — pins at their actual lat/lng via shared VouchMap.
             Non-interactive: this is a sidebar glance, not the main event. */}
         <div
+          className="rail-map"
           style={{
             position: "relative",
             height: "150px",

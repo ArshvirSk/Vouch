@@ -78,6 +78,7 @@ export function CivicDetailPage({
 
   return (
     <div
+      className="civic-detail-layout"
       style={{
         maxWidth: "1200px",
         margin: "0 auto",
@@ -88,7 +89,7 @@ export function CivicDetailPage({
       }}
     >
       {/* ── Main column ──────────────────────────────────────────── */}
-      <div style={{ flex: "1 1 0%", minWidth: 0 }}>
+      <div className="civic-detail-main" style={{ flex: "1 1 0%", minWidth: 0 }}>
         <Link
           href="/"
           style={{
@@ -112,6 +113,7 @@ export function CivicDetailPage({
 
         {/* ── Tab row ────────────────────────────────────────────── */}
         <div
+          className="civic-tabs"
           style={{
             display: "flex",
             gap: "4px",

@@ -70,6 +70,7 @@ export default function HomePage() {
 
   return (
     <div
+      className="home-layout"
       style={{
         display: "flex",
         alignItems: "flex-start",
@@ -83,7 +84,7 @@ export default function HomePage() {
     >
       {/* Main column — narrower center, sidebars carry more width */}
       <div
-        className="shell-content"
+        className="shell-content home-main"
         style={{ flex: "1 1 0%", maxWidth: "none", minWidth: 0, margin: 0, padding: "24px 0 0" }}
       >
         <HeroBanner />

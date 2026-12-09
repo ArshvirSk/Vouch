@@ -22,6 +22,7 @@ export function HeroBanner() {
   return (
     <div style={{ position: "relative", marginBottom: "28px" }}>
       <div
+        className="hero-panel"
         style={{
           position: "relative",
           borderRadius: "20px",
@@ -38,6 +39,8 @@ export function HeroBanner() {
         style={{
           position: "absolute",
           inset: 0,
+          overflow: "hidden",
+          borderRadius: "20px",
           pointerEvents: "none",
         }}
       >
@@ -76,6 +79,7 @@ export function HeroBanner() {
 
       {/* Content */}
       <div
+        className="hero-content"
         style={{
           position: "relative",
           padding: "24px 32px",
@@ -124,7 +128,7 @@ export function HeroBanner() {
         </p>
 
         {/* Feed filter pills */}
-        <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
+        <div className="hero-filters" style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
           {FILTERS.map(({ key, label, icon: Icon, style }) => (
             <button
               key={key}
