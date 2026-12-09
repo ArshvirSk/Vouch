@@ -11,7 +11,10 @@ from app.models.commitment import (
 )
 from app.models.notification import Notification, NotificationType
 from app.models.user import User
-from app.services.jury_weighting import juror_weight, weighted_pick_without_replacement
+from app.models.vote import Vote
+from app.services.bridging import build_histories
+from app.services.jury_selection import select_cluster_spanning_jurors
+from app.services.jury_weighting import juror_weight
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +106,32 @@ async def select_public_juries():
             ]
 
             num_to_select = min(target, len(candidates))
-            selected_jurors = weighted_pick_without_replacement(candidates, weights, num_to_select)
+            candidate_ids = [entry.user_id for entry in candidates]
+            history_rows = await db.execute(
+                select(Vote.juror_id, Vote.commitment_id, Vote.vote)
+                .join(Commitment, Commitment.id == Vote.commitment_id)
+                .where(
+                    Vote.juror_id.in_(candidate_ids),
+                    Commitment.status.in_([
+                        CommitmentStatus.MET,
+                        CommitmentStatus.BROKEN,
+                    ]),
+                )
+            )
+            selection = select_cluster_spanning_jurors(
+                candidates,
+                weights,
+                build_histories(list(history_rows.all())),
+                num_to_select,
+            )
+            selected_jurors = selection.selected
+            logger.info(
+                "Jury selection for %s: clusters=%d applied=%s reason=%s",
+                commitment.id,
+                selection.cluster_count,
+                selection.applied,
+                selection.reason,
+            )
 
             # Assign them
             for pool_entry in selected_jurors:
