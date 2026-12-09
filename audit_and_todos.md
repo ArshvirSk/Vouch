@@ -35,6 +35,13 @@ Based on the Product Requirements Document (PRD), the platform is currently at P
 
 **Source note:** `vouch-india-prd.md` was not present in the repository during this pass. The task text and the existing audit files were used as the requirement source.
 
+### Bridging Limits
+- **Eligibility does not change the raw majority.** Age, reputation, resolved-vote floors and moderation exclusions remove jurors only from cross-cluster support. Their ballots still count in the underlying met/broken total. A pilot can therefore show `met` while bridging reports cold start or ineligible jurors. That is a majority label, not a verified cross-cluster result.
+- **Cluster quality falls sharply with noise.** With the chosen threshold 0.65 and min_shared 3, ARI at 50% coverage is about 0.80 at 10% noise, but about 0.12 at 30% noise; at 70% coverage it is 0.97 and 0.17. At 30% noise recovery is near chance, and with 20% swing jurors about 65% of them join a bloc at 50% coverage. Do not describe clustering as reliable above roughly 20% ballot noise.
+- **Cold start is the normal pilot state.** At 10% coverage each juror casts at most 3 of 30 ballots, so pairs rarely reach min_shared 3. The result is the ordinary majority with `reason=insufficient_history`. At 25% coverage baseline ARI is about 0.36 and 28% of jurors stay unclustered. Pilots need shared resolved history before bridging means anything.
+- **The same-window flag is a signal, not proof.** It flags accounts created close together, including aged accounts mixed into a fresh bloc. A patient attacker can age accounts and spread history; that is why disagreement must span at least two weeks.
+- **What is still unverified.** No PostgreSQL server or Docker daemon was available, so no upgrade/downgrade run was executed. Cluster results use synthetic ballots, not production jurors. The moderation actions are tested on SQLite, not a live database. Suspension blocks new pool joins and selection, but it does not revoke tokens or remove an already seated juror. `confirm_sybil` excludes accounts from future cluster support but does not recompute old bridging results.
+
 ### Out of Scope (Deprioritized)
 - **Mobile App:** The PRD mentions React Native for mobile check-ins and notifications. This is currently out of scope and deprioritized so we can focus on core web functionality.
 
