@@ -133,6 +133,8 @@ class CommitmentResponse(BaseModel):
     source_type: str | None = None
     source_citation: str | None = None
     vote_count: int = 0
+    # Ballots a moderator voided. The rows stay for the audit trail.
+    voided_vote_count: int = 0
 
     model_config = {"from_attributes": True}
 

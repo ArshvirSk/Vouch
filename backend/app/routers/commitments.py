@@ -72,6 +72,11 @@ def commitment_to_response(commitment: Commitment, *, author: User | None = None
         source_type=commitment.source_type,
         source_citation=commitment.source_citation,
         vote_count=len(commitment.votes) if commitment.votes else 0,
+        voided_vote_count=(
+            sum(1 for vote in commitment.votes if vote.voided_at is not None)
+            if commitment.votes
+            else 0
+        ),
     )
 
 

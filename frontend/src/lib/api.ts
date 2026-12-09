@@ -114,6 +114,7 @@ export interface Commitment {
   source_type?: "crowd" | "sourced" | null;
   source_citation?: string | null;
   vote_count?: number;
+  voided_vote_count?: number;
 }
 
 export async function createCommitment(

@@ -54,7 +54,10 @@ async def evaluate_civic_commitment(
     moment = now or datetime.now(timezone.utc).replace(tzinfo=None)
 
     votes_result = await db.execute(
-        select(Vote).where(Vote.commitment_id == commitment_id)
+        select(Vote).where(
+            Vote.commitment_id == commitment_id,
+            Vote.voided_at.is_(None),
+        )
     )
     votes = list(votes_result.scalars().all())
     voter_ids = list(dict.fromkeys(v.juror_id for v in votes))
@@ -69,6 +72,7 @@ async def evaluate_civic_commitment(
         .where(
             Vote.juror_id.in_(voter_ids),
             Vote.commitment_id != commitment_id,
+            Vote.voided_at.is_(None),
             Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
         )
     )
@@ -86,7 +90,10 @@ async def evaluate_civic_commitment(
                 Vote.commitment_id,
                 func.count(func.distinct(Vote.juror_id)),
             )
-            .where(Vote.commitment_id.in_(history_ids))
+            .where(
+                Vote.commitment_id.in_(history_ids),
+                Vote.voided_at.is_(None),
+            )
             .group_by(Vote.commitment_id)
         )
         ballot_counts = {
@@ -113,6 +120,7 @@ async def evaluate_civic_commitment(
         .where(
             Vote.juror_id.in_(voter_ids),
             Vote.commitment_id != commitment_id,
+            Vote.voided_at.is_(None),
             Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
         )
         .group_by(Vote.juror_id)
@@ -161,9 +169,13 @@ async def resolve_commitment(
             "not eligible for resolution"
         )
 
-    # Fetch all votes for this commitment
+    # Fetch all live votes for this commitment. Voided rows stay for the
+    # audit trail but never count toward the verdict.
     votes_result = await db.execute(
-        select(Vote).where(Vote.commitment_id == commitment_id)
+        select(Vote).where(
+            Vote.commitment_id == commitment_id,
+            Vote.voided_at.is_(None),
+        )
     )
     votes = list(votes_result.scalars().all())
 

@@ -52,6 +52,7 @@ from app.routers import admin as admin_module
 from app.routers.admin import BridgingFlagDecision, resolve_bridging_flag
 from app.routers.jury_pool import join_jury_pool
 from app.services.bridging import BridgingOutcome
+from app.services.jury_resolution import resolve_commitment
 
 
 @pytest_asyncio.fixture
@@ -233,21 +234,25 @@ async def _open_commitment_with_vote(db, mod, voter):
 
 
 @pytest.mark.asyncio
-async def test_confirm_sybil_removes_open_ballots(db):
+async def test_confirm_sybil_voids_open_ballots_without_deleting(db):
     mod, voters, _commitment, result = await _seed(db)
     open_commitment = await _open_commitment_with_vote(db, mod, voters[0])
 
-    await resolve_bridging_flag(
+    response = await resolve_bridging_flag(
         result.id,
         BridgingFlagDecision(action="confirm_sybil"),
         db=db,
         current_user=mod,
     )
 
+    assert response["voided_open_ballots"] == 1
     remaining = await db.execute(
         select(Vote).where(Vote.commitment_id == open_commitment.id)
     )
-    assert remaining.scalars().all() == []
+    row = remaining.scalar_one()
+    assert row.voided_at is not None
+    assert row.voided_by == mod.id
+    assert row.void_reason == "sybil_confirmed"
     invite = await db.execute(
         select(CommitmentJuror).where(
             CommitmentJuror.commitment_id == open_commitment.id,
@@ -255,6 +260,57 @@ async def test_confirm_sybil_removes_open_ballots(db):
         )
     )
     assert invite.scalar_one().invite_status == "revoked"
+
+
+@pytest.mark.asyncio
+async def test_resolution_ignores_voided_votes(db):
+    mod, voters, _commitment, _result = await _seed(db)
+    target = Commitment(
+        author_id=mod.id,
+        title="Tally target",
+        measurable_condition="The tally counts live ballots only",
+        deadline=datetime.now(timezone.utc) + timedelta(days=10),
+        content_hash=f"hash-{uuid.uuid4()}",
+        status=CommitmentStatus.IN_VERIFICATION,
+        category="personal",
+    )
+    db.add(target)
+    await db.flush()
+
+    for index, (voter, choice) in enumerate([
+        (voters[0], VoteChoice.MET),
+        (voters[1], VoteChoice.MET),
+        (voters[2], VoteChoice.BROKEN),
+    ]):
+        db.add(Vote(
+            commitment_id=target.id,
+            juror_id=voter.id,
+            vote=choice,
+        ))
+    voided = Vote(
+        commitment_id=target.id,
+        juror_id=voters[3].id,
+        vote=VoteChoice.BROKEN,
+        voided_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        void_reason="sybil_confirmed",
+    )
+    db.add(voided)
+    await db.commit()
+
+    verdict = await resolve_commitment(db, target.id)
+
+    # Two met against one live broken ballot wins; the voided broken ballot
+    # would have made it a tie.
+    assert verdict == CommitmentStatus.MET
+    await db.refresh(target)
+    assert target.status == CommitmentStatus.MET
+    remaining = await db.execute(
+        select(Vote).where(
+            Vote.commitment_id == target.id,
+            Vote.voided_at.is_not(None),
+        )
+    )
+    assert remaining.scalar_one().id == voided.id
 
 
 @pytest.mark.asyncio

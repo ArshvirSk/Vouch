@@ -453,6 +453,11 @@ export default function CommitmentDetailPage({
                   <span style={{ color: "var(--accent-broken, #ef4444)" }}>Broken: {broken}</span>
                   <span style={{ color: "var(--text-secondary)" }}>Abstain: {abstain}</span>
                 </div>
+                {(commitment.voided_vote_count ?? 0) > 0 && (
+                  <div style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)", marginBottom: "10px" }}>
+                    {t("commitment.voidedVotes", { n: commitment.voided_vote_count ?? 0 })}
+                  </div>
+                )}
                 <div style={{ display: "flex", height: "8px", borderRadius: "4px", overflow: "hidden", background: "var(--border-subtle)" }}>
                   {met > 0 && <div style={{ width: `${(met/total)*100}%`, background: "var(--accent-verified, #22c55e)" }} />}
                   {broken > 0 && <div style={{ width: `${(broken/total)*100}%`, background: "var(--accent-broken, #ef4444)" }} />}

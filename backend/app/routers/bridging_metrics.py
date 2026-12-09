@@ -50,14 +50,20 @@ async def bridging_metrics(
         select(func.count())
         .select_from(Vote)
         .join(Commitment, Commitment.id == Vote.commitment_id)
-        .where(Commitment.category == CommitmentCategory.CIVIC)
+        .where(
+            Commitment.category == CommitmentCategory.CIVIC,
+            Vote.voided_at.is_(None),
+        )
     )
     ballots = ballot_results.scalar() or 0
     juror_results = await db.execute(
         select(func.count(func.distinct(Vote.juror_id)))
         .select_from(Vote)
         .join(Commitment, Commitment.id == Vote.commitment_id)
-        .where(Commitment.category == CommitmentCategory.CIVIC)
+        .where(
+            Commitment.category == CommitmentCategory.CIVIC,
+            Vote.voided_at.is_(None),
+        )
     )
     jurors = juror_results.scalar() or 0
 
@@ -79,6 +85,7 @@ async def bridging_metrics(
         .join(Commitment, Commitment.id == Vote.commitment_id)
         .where(
             Commitment.category == CommitmentCategory.CIVIC,
+            Vote.voided_at.is_(None),
             Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
         )
         .group_by(Vote.juror_id)

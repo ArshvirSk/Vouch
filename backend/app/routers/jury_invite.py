@@ -65,7 +65,10 @@ async def _resolve_if_quorum(db: AsyncSession, commitment: Commitment) -> None:
         )
     )).scalar() or 0
     votes = (await db.execute(
-        select(func.count()).select_from(Vote).where(Vote.commitment_id == commitment.id)
+        select(func.count()).select_from(Vote).where(
+            Vote.commitment_id == commitment.id,
+            Vote.voided_at.is_(None),
+        )
     )).scalar() or 0
     if accepted > 0 and votes >= accepted:
         await resolve_commitment(db, commitment.id)

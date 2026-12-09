@@ -100,7 +100,10 @@ async def cast_vote(
     juror_count = len(list(total_jurors.scalars().all()))
 
     total_votes = await db.execute(
-        select(Vote).where(Vote.commitment_id == commitment_id)
+        select(Vote).where(
+            Vote.commitment_id == commitment_id,
+            Vote.voided_at.is_(None),
+        )
     )
     vote_count = len(list(total_votes.scalars().all()))
 
@@ -138,7 +141,10 @@ async def get_votes(
         )
 
     result = await db.execute(
-        select(Vote).where(Vote.commitment_id == commitment_id)
+        select(Vote).where(
+            Vote.commitment_id == commitment_id,
+            Vote.voided_at.is_(None),
+        )
     )
     votes = list(result.scalars().all())
 

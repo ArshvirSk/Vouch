@@ -194,6 +194,8 @@ function OverviewPanel({
   bridging: BridgingData | null;
 }) {
   const [history, setHistory] = useState<VerdictHistoryData | null>(null);
+  const { t } = useI18n();
+  const voidedVotes = commitment.voided_vote_count ?? 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +214,19 @@ function OverviewPanel({
   return (
     <div>
       {bridging?.latest && <BridgingBanner result={bridging.latest} />}
+      {voidedVotes > 0 && (
+        <div
+          className="card"
+          style={{
+            padding: "10px 16px",
+            marginBottom: "12px",
+            color: "var(--text-secondary)",
+            fontSize: "var(--font-caption)",
+          }}
+        >
+          {t("commitment.voidedVotes", { n: voidedVotes })}
+        </div>
+      )}
       <VerdictOverview history={history} votes={voteResults} jurorCount={commitment.juror_count ?? 0} />
     </div>
   );

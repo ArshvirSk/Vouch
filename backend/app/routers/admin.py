@@ -5,6 +5,7 @@ and seeding test data for the complete lifecycle flow.
 """
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -45,10 +46,18 @@ OPEN_STATUSES = (
 )
 
 
-async def _remove_from_open_ballots(
-    db: AsyncSession, juror_ids: set[uuid.UUID]
+async def _void_open_ballots(
+    db: AsyncSession,
+    juror_ids: set[uuid.UUID],
+    *,
+    moderator_id: uuid.UUID,
+    reason: str,
 ) -> int:
-    """Delete votes these jurors cast on commitments that are still open."""
+    """Void the live ballots these jurors cast on commitments still open.
+
+    The vote rows stay in the table. Quorum counts, tallies and bridging read
+    only rows with ``voided_at`` set to null.
+    """
     if not juror_ids:
         return 0
     rows = await db.execute(
@@ -56,15 +65,19 @@ async def _remove_from_open_ballots(
         .join(Commitment, Commitment.id == Vote.commitment_id)
         .where(
             Vote.juror_id.in_(juror_ids),
+            Vote.voided_at.is_(None),
             Commitment.status.in_(OPEN_STATUSES),
         )
     )
     votes = list(rows.scalars().all())
     if not votes:
         return 0
+    voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
     commitment_ids = {vote.commitment_id for vote in votes}
     for vote in votes:
-        await db.delete(vote)
+        vote.voided_at = voided_at
+        vote.voided_by = moderator_id
+        vote.void_reason = reason
     invites = await db.execute(
         select(CommitmentJuror).where(
             CommitmentJuror.juror_id.in_(juror_ids),
@@ -94,6 +107,7 @@ async def _recompute_supported_verdicts(
         .join(Vote, Vote.commitment_id == Commitment.id)
         .where(
             Vote.juror_id.in_(juror_ids),
+            Vote.voided_at.is_(None),
             Commitment.category == CommitmentCategory.CIVIC,
             Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
             Commitment.id != skip_commitment_id,
@@ -227,7 +241,16 @@ async def resolve_bridging_flag(
             account.is_suspended = True
 
     await db.flush()
-    removed_ballots = await _remove_from_open_ballots(db, juror_ids)
+    voided_ballots = await _void_open_ballots(
+        db,
+        juror_ids,
+        moderator_id=current_user.id,
+        reason=(
+            "sybil_confirmed"
+            if req.action == "confirm_sybil"
+            else "account_suspended"
+        ),
+    )
     reevaluated: list[str] = []
     if req.action == "confirm_sybil":
         reevaluated = await _recompute_supported_verdicts(
@@ -242,7 +265,7 @@ async def resolve_bridging_flag(
         "verdict": row.verdict,
         "excluded_accounts": len(accounts),
         "suspended_accounts": len(accounts) if req.action == "suspend_accounts" else 0,
-        "removed_open_ballots": removed_ballots,
+        "voided_open_ballots": voided_ballots,
         "reevaluated_commitments": reevaluated,
     }
 
