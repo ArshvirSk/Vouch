@@ -6,6 +6,7 @@ import httpx
 
 from app.config import Settings
 from app.models.user import User
+from app.services.whatsapp_consent import whatsapp_opted_in
 
 
 def message_with_link(message: str, link: str | None, settings: Settings) -> str:
@@ -107,7 +108,7 @@ class WhatsAppProvider:
         return False
 
     def can_send(self, user: User) -> bool:
-        return bool(user.phone_number)
+        return bool(user.phone_number) and whatsapp_opted_in(user)
 
     async def send(
         self, client: httpx.AsyncClient, user: User, message: str, link: str | None

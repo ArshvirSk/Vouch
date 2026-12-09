@@ -5,6 +5,8 @@ GET /users/{handle}/reputation-history — reputation events list
 """
 
 import uuid
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, case
@@ -20,6 +22,12 @@ from app.models.reputation import ReputationEvent
 from app.schemas import UserPublic, ReputationEventResponse, ReputationHistoryResponse
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+class WhatsAppOptInRequest(BaseModel):
+    phone_number: str | None = Field(
+        default=None, pattern=r"^\+[1-9]\d{7,14}$"
+    )
 
 
 class UserUpdate(BaseModel):
@@ -58,6 +66,43 @@ async def update_me(
     if payload.phone_number is not None:
         cleaned = payload.phone_number.strip()
         current_user.phone_number = cleaned or None
+    await db.commit()
+    await db.refresh(current_user)
+    return UserPublic.model_validate(current_user)
+
+
+@router.post("/me/whatsapp/opt-in", response_model=UserPublic)
+async def whatsapp_opt_in(
+    payload: WhatsAppOptInRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Record explicit WhatsApp consent.
+
+    A phone number is required, either in this request or already on the
+    profile. The timestamp is kept even after an opt-out so the two events
+    can be compared.
+    """
+    if payload.phone_number:
+        current_user.phone_number = payload.phone_number
+    if not current_user.phone_number:
+        raise HTTPException(
+            status_code=422,
+            detail="Add a phone number before opting in to WhatsApp",
+        )
+    current_user.whatsapp_opt_in_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    await db.commit()
+    await db.refresh(current_user)
+    return UserPublic.model_validate(current_user)
+
+
+@router.post("/me/whatsapp/opt-out", response_model=UserPublic)
+async def whatsapp_opt_out(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Withdraw WhatsApp consent. No further WhatsApp messages are sent."""
+    current_user.whatsapp_opt_out_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.commit()
     await db.refresh(current_user)
     return UserPublic.model_validate(current_user)

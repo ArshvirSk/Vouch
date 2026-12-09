@@ -49,6 +49,10 @@ class User(Base):
     )
     # E.164 number for WhatsApp delivery, e.g. +919876543210.
     phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Explicit consent. No WhatsApp message may send without a recorded opt-in
+    # that is newer than the last opt-out.
+    whatsapp_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    whatsapp_opt_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Relationships
     commitments = relationship(

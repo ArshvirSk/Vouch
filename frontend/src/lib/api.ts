@@ -535,6 +535,9 @@ export interface UserProfile {
     reputation_score: number;
     current_streak: number;
     ward?: string | null;
+    phone_number_masked?: string | null;
+    whatsapp_opted_in?: boolean;
+    whatsapp_opt_in_at?: string | null;
     created_at: string;
   };
   stats: {
@@ -743,6 +746,21 @@ export async function updateMe(
   token: string
 ) {
   return apiFetch<User>("/users/me", { method: "PATCH", body: data, token });
+}
+
+export async function optInWhatsApp(phoneNumber: string, token: string) {
+  return apiFetch<UserProfile["user"]>("/users/me/whatsapp/opt-in", {
+    method: "POST",
+    body: { phone_number: phoneNumber },
+    token,
+  });
+}
+
+export async function optOutWhatsApp(token: string) {
+  return apiFetch<UserProfile["user"]>("/users/me/whatsapp/opt-out", {
+    method: "POST",
+    token,
+  });
 }
 
 export async function joinJuryPool(

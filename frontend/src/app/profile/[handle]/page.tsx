@@ -6,7 +6,17 @@
  */
 
 import { useState, useEffect, use } from "react";
-import { getUserProfile, getReputationHistory, getUserCommitments, updateMe, type UserProfile, type ReputationEvent, type Commitment } from "@/lib/api";
+import {
+  getUserProfile,
+  getReputationHistory,
+  getUserCommitments,
+  updateMe,
+  optInWhatsApp,
+  optOutWhatsApp,
+  type UserProfile,
+  type ReputationEvent,
+  type Commitment,
+} from "@/lib/api";
 import { ReputationGauge } from "@/components/ReputationGauge";
 import { WaveformBars } from "@/components/WaveformBars";
 import { formatDate } from "@/lib/utils";
@@ -36,6 +46,8 @@ export default function ProfilePage({
   const [wardDraft, setWardDraft] = useState("");
   const [savingWard, setSavingWard] = useState(false);
   const [wardSaved, setWardSaved] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [consentBusy, setConsentBusy] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -148,6 +160,56 @@ export default function ProfilePage({
       alert(err instanceof Error ? err.message : "Could not save your ward");
     } finally {
       setSavingWard(false);
+    }
+  };
+
+  const handleWhatsAppOptIn = async () => {
+    if (!authUser) return;
+    setConsentBusy(true);
+    try {
+      const updated = await optInWhatsApp(phoneDraft.trim(), authUser.token);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: {
+                ...prev.user,
+                phone_number_masked: updated.phone_number_masked,
+                whatsapp_opted_in: updated.whatsapp_opted_in,
+                whatsapp_opt_in_at: updated.whatsapp_opt_in_at,
+              },
+            }
+          : prev
+      );
+      setPhoneDraft("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not save WhatsApp consent");
+    } finally {
+      setConsentBusy(false);
+    }
+  };
+
+  const handleWhatsAppOptOut = async () => {
+    if (!authUser) return;
+    setConsentBusy(true);
+    try {
+      const updated = await optOutWhatsApp(authUser.token);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: {
+                ...prev.user,
+                whatsapp_opted_in: updated.whatsapp_opted_in,
+                whatsapp_opt_in_at: updated.whatsapp_opt_in_at,
+              },
+            }
+          : prev
+      );
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not withdraw WhatsApp consent");
+    } finally {
+      setConsentBusy(false);
     }
   };
 
@@ -281,6 +343,61 @@ export default function ProfilePage({
             >
               Ward saved.
             </p>
+          )}
+        </div>
+      )}
+
+      {isOwnProfile && (
+        <div className="card" style={{ padding: "16px 20px", marginBottom: "24px" }}>
+          <div style={{ fontWeight: 600, marginBottom: "4px" }}>WhatsApp updates</div>
+          <p
+            style={{
+              color: "var(--text-secondary)",
+              fontSize: "var(--font-caption)",
+              margin: "0 0 10px",
+            }}
+          >
+            WhatsApp is optional. You must opt in before Vouch sends any
+            WhatsApp message. You can opt out at any time.
+          </p>
+          {profile.user.phone_number_masked && (
+            <p style={{ fontSize: "var(--font-caption)", margin: "0 0 10px" }}>
+              Saved number: {profile.user.phone_number_masked}
+            </p>
+          )}
+          {profile.user.whatsapp_opted_in ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span style={{ color: "var(--accent-verified)", fontSize: "var(--font-caption)" }}>
+                Opted in
+              </span>
+              <button
+                className="btn btn-outline"
+                onClick={handleWhatsAppOptOut}
+                disabled={consentBusy}
+                style={{ fontSize: "var(--font-caption)", padding: "6px 12px" }}
+              >
+                {consentBusy ? "Saving..." : "Opt out"}
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <input
+                className="input"
+                type="tel"
+                value={phoneDraft}
+                onChange={(e) => setPhoneDraft(e.target.value)}
+                placeholder="+919876543210"
+                aria-label="WhatsApp phone number"
+                style={{ flex: 1, minWidth: "180px" }}
+              />
+              <button
+                className="btn btn-primary"
+                onClick={handleWhatsAppOptIn}
+                disabled={consentBusy || !phoneDraft.trim()}
+              >
+                {consentBusy ? "Saving..." : "Opt in"}
+              </button>
+            </div>
           )}
         </div>
       )}

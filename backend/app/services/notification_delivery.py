@@ -20,6 +20,7 @@ from app.config import get_settings
 from app.models.notification import Notification
 from app.models.user import User
 from app.services.notification_providers import build_providers, direct_channel_order
+from app.services.whatsapp_consent import mask_phone_in_text
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,8 @@ async def deliver_pending_notifications(db: AsyncSession, limit: int = 50) -> di
                 notification.delivery_error = None
                 delivered += 1
             else:
-                notification.delivery_error = "; ".join(errors)[:500]
+                safe_error = mask_phone_in_text("; ".join(errors), user.phone_number)
+                notification.delivery_error = (safe_error or "delivery failed")[:500]
                 failed += 1
                 logger.warning(
                     "Notification %s delivery failed: %s",

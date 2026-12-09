@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, Field, EmailStr, model_validator
+from pydantic import BaseModel, Field, EmailStr, computed_field, model_validator
+
+from app.services.whatsapp_consent import mask_phone, whatsapp_opted_in
 
 
 # ──────────────────────────────────────────────
@@ -31,8 +33,21 @@ class UserPublic(BaseModel):
     ward: str | None = None
     preferred_channel: str = "email"
     locale: str = "en"
-    phone_number: str | None = None
+    # The raw number is accepted from the ORM but never serialized.
+    phone_number: str | None = Field(default=None, exclude=True)
+    whatsapp_opt_in_at: datetime | None = None
+    whatsapp_opt_out_at: datetime | None = None
     created_at: datetime
+
+    @computed_field
+    @property
+    def phone_number_masked(self) -> str | None:
+        return mask_phone(self.phone_number)
+
+    @computed_field
+    @property
+    def whatsapp_opted_in(self) -> bool:
+        return whatsapp_opted_in(self)
 
     model_config = {"from_attributes": True}
 
