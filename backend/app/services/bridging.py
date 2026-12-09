@@ -149,6 +149,28 @@ def is_stably_dissimilar(
     return len(weeks) >= min_weeks
 
 
+def _same_window_ratio(
+    jurors: list[uuid.UUID],
+    accounts: dict[uuid.UUID, JurorAccount],
+    *,
+    window_days: int,
+) -> float:
+    created = [
+        _naive(accounts[juror].created_at)
+        for juror in jurors
+        if juror in accounts
+    ]
+    if not created:
+        return 0.0
+    created.sort()
+    span = timedelta(days=window_days - 1)
+    largest = max(
+        sum(1 for other in created if start <= other <= start + span)
+        for start in created
+    )
+    return largest / len(created)
+
+
 def is_flagged_cluster_pair(
     left: list[uuid.UUID],
     right: list[uuid.UUID],
@@ -157,21 +179,17 @@ def is_flagged_cluster_pair(
     window_days: int = FLAG_WINDOW_DAYS,
     ratio: float = FLAG_SAME_WINDOW_RATIO,
 ) -> bool:
-    """True when most combined members were created in one N-day window."""
-    created = [
-        _naive(accounts[juror].created_at)
-        for juror in left + right
-        if juror in accounts
-    ]
-    if not created:
-        return False
-    created.sort()
-    span = timedelta(days=window_days - 1)
-    largest = max(
-        sum(1 for other in created if start <= other <= start + span)
-        for start in created
-    )
-    return largest / len(created) > ratio
+    """Flag the pair, or either cluster, when members share a creation window.
+
+    Checking each cluster separately stops a few aged accounts from diluting a
+    mostly fresh bloc below the combined-pair ratio.
+    """
+    for cluster in (left, right, left + right):
+        if _same_window_ratio(
+            cluster, accounts, window_days=window_days
+        ) > ratio:
+            return True
+    return False
 
 
 def build_similarity_matrix(

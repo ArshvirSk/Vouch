@@ -211,20 +211,48 @@ def test_separation_needs_three_disagreements_across_two_weeks():
 def test_flag_threshold_is_strictly_more_than_sixty_percent():
     left = [uuid.uuid4() for _ in range(5)]
     right = [uuid.uuid4() for _ in range(5)]
-    # 6 of 10 accounts in one week is exactly 60%: not flagged.
+    # 6 of 10 combined, and 3 of 5 in each cluster, is exactly 60%.
     accounts = _accounts(
         left + right,
         created=[
             NOW - timedelta(days=1),
             NOW - timedelta(days=2),
             NOW - timedelta(days=3),
-            NOW - timedelta(days=4),
-            NOW - timedelta(days=5),
-            NOW - timedelta(days=6),
             NOW - timedelta(days=40),
             NOW - timedelta(days=50),
+            NOW - timedelta(days=1),
+            NOW - timedelta(days=2),
+            NOW - timedelta(days=3),
             NOW - timedelta(days=60),
             NOW - timedelta(days=70),
         ],
     )
     assert not is_flagged_cluster_pair(left, right, accounts)
+
+
+def test_each_cluster_is_checked_separately():
+    fresh = [uuid.uuid4() for _ in range(5)]
+    aged = [uuid.uuid4() for _ in range(10)]
+    accounts = _accounts(
+        fresh + aged,
+        created=[NOW - timedelta(days=1 + index) for index in range(5)]
+        + [NOW - timedelta(days=50 + index * 10) for index in range(10)],
+    )
+    # Combined is 5 of 15 (33%), but the fresh cluster alone is 100%.
+    assert is_flagged_cluster_pair(fresh, aged, accounts)
+
+
+def test_two_aged_accounts_do_not_hide_two_fake_clusters():
+    left_fake = [uuid.uuid4() for _ in range(5)]
+    right_fake = [uuid.uuid4() for _ in range(5)]
+    left_aged = [uuid.uuid4() for _ in range(2)]
+    right_aged = [uuid.uuid4() for _ in range(2)]
+    accounts = _accounts(
+        left_fake + left_aged + right_fake + right_aged,
+        created=[NOW - timedelta(days=1 + index) for index in range(5)]
+        + [NOW - timedelta(days=100), NOW - timedelta(days=110)]
+        + [NOW - timedelta(days=1 + index) for index in range(5)]
+        + [NOW - timedelta(days=120), NOW - timedelta(days=130)],
+    )
+    # Each cluster is 5/7 (71%) fresh, combined 10/14 (71%).
+    assert is_flagged_cluster_pair(left_fake + left_aged, right_fake + right_aged, accounts)
