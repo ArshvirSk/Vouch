@@ -89,6 +89,11 @@ async def _user_for_token(token: str, db: AsyncSession) -> User:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found in local database (needs sync)",
         )
+    if user.is_suspended:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is suspended.",
+        )
     return user
 
 
@@ -103,6 +108,11 @@ async def _dev_user(handle: str | None, db: AsyncSession) -> User | None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Dev user '@{handle}' not found",
+        )
+    if user.is_suspended:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is suspended.",
         )
     return user
 

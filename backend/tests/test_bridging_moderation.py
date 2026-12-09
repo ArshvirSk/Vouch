@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -37,12 +38,20 @@ def _sqlite_compat():
     yield
 
 
-from app.auth import require_moderator
+from app.auth import _dev_user, require_moderator
+from app.config import Settings
 from app.models.bridging import BridgingResult
-from app.models.commitment import Commitment, CommitmentStatus
+from app.models.commitment import (
+    Commitment,
+    CommitmentJuror,
+    CommitmentStatus,
+)
 from app.models.user import User
+from app.models.vote import Vote, VoteChoice
+from app.routers import admin as admin_module
 from app.routers.admin import BridgingFlagDecision, resolve_bridging_flag
 from app.routers.jury_pool import join_jury_pool
+from app.services.bridging import BridgingOutcome
 
 
 @pytest_asyncio.fixture
@@ -191,6 +200,151 @@ async def test_suspend_accounts_also_blocks_jury_pools(db):
             db=db,
             current_user=voters[0],
         )
+    assert exc.value.status_code == 403
+
+
+async def _open_commitment_with_vote(db, mod, voter):
+    commitment = Commitment(
+        author_id=mod.id,
+        title="Still open",
+        measurable_condition="The work is finished before the deadline",
+        deadline=datetime.now(timezone.utc) + timedelta(days=10),
+        content_hash=f"hash-{uuid.uuid4()}",
+        status=CommitmentStatus.IN_VERIFICATION,
+        category="civic",
+        is_public=True,
+        jury_pool_size=5,
+        ward="Ward 1",
+    )
+    db.add(commitment)
+    await db.flush()
+    db.add(CommitmentJuror(
+        commitment_id=commitment.id,
+        juror_id=voter.id,
+        invite_status="accepted",
+    ))
+    db.add(Vote(
+        commitment_id=commitment.id,
+        juror_id=voter.id,
+        vote=VoteChoice.MET,
+    ))
+    await db.commit()
+    return commitment
+
+
+@pytest.mark.asyncio
+async def test_confirm_sybil_removes_open_ballots(db):
+    mod, voters, _commitment, result = await _seed(db)
+    open_commitment = await _open_commitment_with_vote(db, mod, voters[0])
+
+    await resolve_bridging_flag(
+        result.id,
+        BridgingFlagDecision(action="confirm_sybil"),
+        db=db,
+        current_user=mod,
+    )
+
+    remaining = await db.execute(
+        select(Vote).where(Vote.commitment_id == open_commitment.id)
+    )
+    assert remaining.scalars().all() == []
+    invite = await db.execute(
+        select(CommitmentJuror).where(
+            CommitmentJuror.commitment_id == open_commitment.id,
+            CommitmentJuror.juror_id == voters[0].id,
+        )
+    )
+    assert invite.scalar_one().invite_status == "revoked"
+
+
+@pytest.mark.asyncio
+async def test_confirm_sybil_recomputes_other_civic_verdicts(db, monkeypatch):
+    mod, voters, _commitment, result = await _seed(db)
+
+    other = Commitment(
+        author_id=mod.id,
+        title="Earlier civic promise",
+        measurable_condition="The earlier promise was verified",
+        deadline=datetime.now(timezone.utc) - timedelta(days=5),
+        content_hash=f"hash-{uuid.uuid4()}",
+        status=CommitmentStatus.MET,
+        category="civic",
+        is_public=True,
+        jury_pool_size=5,
+        ward="Ward 1",
+    )
+    db.add(other)
+    await db.flush()
+    for voter in voters:
+        db.add(Vote(
+            commitment_id=other.id,
+            juror_id=voter.id,
+            vote=VoteChoice.MET,
+        ))
+    other_result = BridgingResult(
+        commitment_id=other.id,
+        verdict="met",
+        applied=True,
+        cluster_count=2,
+        winning_clusters=2,
+        clusters=[],
+    )
+    db.add(other_result)
+    await db.commit()
+
+    async def fake_evaluate(db, commitment, *, now=None):
+        if commitment.id == other.id:
+            return BridgingOutcome(
+                applied=True,
+                verdict="disputed",
+                reason="no_cross_cluster_agreement",
+                cluster_count=3,
+                winning_clusters=1,
+                clusters=[],
+            )
+        return BridgingOutcome(
+            applied=True,
+            verdict="met",
+            reason=None,
+            cluster_count=2,
+            winning_clusters=2,
+            clusters=[],
+        )
+
+    monkeypatch.setattr(admin_module, "evaluate_civic_commitment", fake_evaluate)
+
+    response = await resolve_bridging_flag(
+        result.id,
+        BridgingFlagDecision(action="confirm_sybil"),
+        db=db,
+        current_user=mod,
+    )
+
+    assert response["reevaluated_commitments"] == [str(other.id)]
+    refreshed = await db.get(BridgingResult, other_result.id)
+    assert refreshed.verdict == "disputed"
+    assert refreshed.bridging_flagged is True
+    assert refreshed.reason == "sybil_reevaluation_changed"
+    refreshed_commitment = await db.get(Commitment, other.id)
+    assert refreshed_commitment.status == CommitmentStatus.MET
+
+
+@pytest.mark.asyncio
+async def test_suspended_user_token_is_rejected(db, monkeypatch):
+    suspended = User(
+        handle=f"s{uuid.uuid4().hex[:8]}",
+        email=f"s{uuid.uuid4().hex[:6]}@t.dev",
+        is_suspended=True,
+    )
+    db.add(suspended)
+    await db.commit()
+
+    monkeypatch.setattr(
+        "app.auth.get_settings",
+        lambda: Settings(dev_auth=True, environment="development"),
+    )
+    with pytest.raises(HTTPException) as exc:
+        await _dev_user(suspended.handle, db)
     assert exc.value.status_code == 403
 
 

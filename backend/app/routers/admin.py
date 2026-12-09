@@ -15,7 +15,14 @@ from app.database import get_db
 from app.auth import require_moderator
 from app.models.user import User
 from app.models.bridging import BridgingResult
-from app.models.commitment import Commitment, CommitmentStatus
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentJuror,
+    CommitmentStatus,
+)
+from app.models.vote import Vote
+from app.services.jury_resolution import evaluate_civic_commitment
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
 from app.tasks.anchor import anchor_pending_commitments
@@ -29,6 +36,95 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 class BridgingFlagDecision(BaseModel):
     action: str = Field(pattern="^(clear|confirm_sybil|suspend_accounts)$")
+
+
+OPEN_STATUSES = (
+    CommitmentStatus.OPEN,
+    CommitmentStatus.EVIDENCE_SUBMITTED,
+    CommitmentStatus.IN_VERIFICATION,
+)
+
+
+async def _remove_from_open_ballots(
+    db: AsyncSession, juror_ids: set[uuid.UUID]
+) -> int:
+    """Delete votes these jurors cast on commitments that are still open."""
+    if not juror_ids:
+        return 0
+    rows = await db.execute(
+        select(Vote)
+        .join(Commitment, Commitment.id == Vote.commitment_id)
+        .where(
+            Vote.juror_id.in_(juror_ids),
+            Commitment.status.in_(OPEN_STATUSES),
+        )
+    )
+    votes = list(rows.scalars().all())
+    if not votes:
+        return 0
+    commitment_ids = {vote.commitment_id for vote in votes}
+    for vote in votes:
+        await db.delete(vote)
+    invites = await db.execute(
+        select(CommitmentJuror).where(
+            CommitmentJuror.juror_id.in_(juror_ids),
+            CommitmentJuror.commitment_id.in_(commitment_ids),
+        )
+    )
+    for invite in invites.scalars().all():
+        invite.invite_status = "revoked"
+    return len(votes)
+
+
+async def _recompute_supported_verdicts(
+    db: AsyncSession,
+    juror_ids: set[uuid.UUID],
+    *,
+    skip_commitment_id: uuid.UUID,
+) -> list[str]:
+    """Re-evaluate other civic verdicts these accounts supported.
+
+    The commitment status is not rewritten here: a changed cluster result is
+    flagged for moderator review instead of silently rewriting history.
+    """
+    if not juror_ids:
+        return []
+    rows = await db.execute(
+        select(Commitment.id)
+        .join(Vote, Vote.commitment_id == Commitment.id)
+        .where(
+            Vote.juror_id.in_(juror_ids),
+            Commitment.category == CommitmentCategory.CIVIC,
+            Commitment.status.in_([CommitmentStatus.MET, CommitmentStatus.BROKEN]),
+            Commitment.id != skip_commitment_id,
+        )
+        .group_by(Commitment.id)
+    )
+    changed: list[str] = []
+    for (commitment_id,) in rows.all():
+        commitment = await db.get(Commitment, commitment_id)
+        if commitment is None:
+            continue
+        outcome = await evaluate_civic_commitment(db, commitment)
+        if outcome.verdict == commitment.status.value:
+            continue
+        stored_result = await db.execute(
+            select(BridgingResult)
+            .where(BridgingResult.commitment_id == commitment_id)
+            .order_by(BridgingResult.created_at.desc())
+            .limit(1)
+        )
+        stored = stored_result.scalar_one_or_none()
+        if stored is not None:
+            stored.verdict = outcome.verdict
+            stored.applied = outcome.applied
+            stored.cluster_count = outcome.cluster_count
+            stored.winning_clusters = outcome.winning_clusters
+            stored.clusters = outcome.clusters
+            stored.bridging_flagged = True
+            stored.reason = "sybil_reevaluation_changed"
+        changed.append(str(commitment_id))
+    return changed
 
 
 @router.post("/run-jobs")
@@ -130,6 +226,14 @@ async def resolve_bridging_flag(
         if req.action == "suspend_accounts":
             account.is_suspended = True
 
+    await db.flush()
+    removed_ballots = await _remove_from_open_ballots(db, juror_ids)
+    reevaluated: list[str] = []
+    if req.action == "confirm_sybil":
+        reevaluated = await _recompute_supported_verdicts(
+            db, juror_ids, skip_commitment_id=row.commitment_id
+        )
+
     await db.commit()
     return {
         "id": str(row.id),
@@ -138,4 +242,7 @@ async def resolve_bridging_flag(
         "verdict": row.verdict,
         "excluded_accounts": len(accounts),
         "suspended_accounts": len(accounts) if req.action == "suspend_accounts" else 0,
+        "removed_open_ballots": removed_ballots,
+        "reevaluated_commitments": reevaluated,
     }
+
