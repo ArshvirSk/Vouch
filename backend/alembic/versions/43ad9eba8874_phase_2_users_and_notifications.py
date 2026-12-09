@@ -130,4 +130,7 @@ def downgrade() -> None:
                nullable=True,
                existing_server_default=sa.text('now()'))
     op.drop_table('notifications')
+    # The enum type is created with the table and is not removed by
+    # drop_table. Leaving it behind makes the next upgrade fail.
+    op.execute("DROP TYPE IF EXISTS notificationtype")
     # ### end Alembic commands ###
