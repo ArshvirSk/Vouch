@@ -1,17 +1,14 @@
 "use client";
 
 /**
- * Partners / Jurors — shared accountability history.
- *
- * The backend exposes a partner *count* on the profile but not the roster
- * yet, so this page shows the real count and an explicit empty state rather
- * than inventing people and kept-promise totals.
+ * Partners / Jurors — shared accountability history from
+ * GET /users/{handle}/partners.
  */
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Users } from "lucide-react";
-import { getUserProfile, type UserProfile } from "@/lib/api";
+import { getUserPartners, type PartnerRecord } from "@/lib/api";
 
 export default function PartnersPage({
   params,
@@ -19,7 +16,7 @@ export default function PartnersPage({
   params: Promise<{ handle: string }>;
 }) {
   const { handle } = use(params);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [partners, setPartners] = useState<PartnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -29,11 +26,11 @@ export default function PartnersPage({
       setLoading(true);
       setLoadError(false);
       try {
-        const data = await getUserProfile(handle);
-        if (!cancelled) setProfile(data);
+        const data = await getUserPartners(handle);
+        if (!cancelled) setPartners(data);
       } catch {
         if (!cancelled) {
-          setProfile(null);
+          setPartners([]);
           setLoadError(true);
         }
       } finally {
@@ -49,7 +46,7 @@ export default function PartnersPage({
   return (
     <div
       className="container"
-      style={{ paddingTop: "24px", paddingBottom: "40px" }}
+      style={{ paddingTop: "24px", paddingBottom: "40px", maxWidth: "760px" }}
     >
       <Link
         href={`/profile/${handle}`}
@@ -66,13 +63,7 @@ export default function PartnersPage({
         <ArrowLeft size={16} /> Back to Profile
       </Link>
 
-      <h1
-        style={{
-          fontSize: "var(--font-title)",
-          fontWeight: 700,
-          marginBottom: "4px",
-        }}
-      >
+      <h1 style={{ fontSize: "var(--font-title)", fontWeight: 700, marginBottom: "4px" }}>
         Partners & Jurors
       </h1>
       <p style={{ color: "var(--text-secondary)", marginBottom: "24px" }}>
@@ -95,23 +86,53 @@ export default function PartnersPage({
         >
           Could not load this profile. The API is unreachable.
         </div>
-      ) : (
-        <div
-          className="card"
-          style={{
-            padding: "32px 20px",
-            textAlign: "center",
-            color: "var(--text-secondary)",
-          }}
-        >
+      ) : partners.length === 0 ? (
+        <div className="card" style={{ padding: "32px 20px", textAlign: "center", color: "var(--text-secondary)" }}>
           <Users size={28} style={{ color: "var(--accent-primary)", marginBottom: "10px" }} />
           <div style={{ fontSize: "var(--font-subtitle)", fontWeight: 700, color: "var(--text-primary)" }}>
-            {profile?.stats.partner_count ?? 0} shared juror{profile?.stats.partner_count === 1 ? "" : "s"}
+            0 shared jurors
           </div>
           <p style={{ margin: "6px 0 0" }}>
-            The per-partner breakdown is not available yet. Counts above come
-            directly from the profile API.
+            No one has served on this user&apos;s juries yet.
           </p>
+        </div>
+      ) : (
+        <div>
+          {partners.map((partner) => (
+            <Link
+              key={partner.user_id}
+              href={`/profile/${partner.handle}`}
+              style={{ textDecoration: "none" }}
+            >
+              <div
+                className="card"
+                style={{
+                  padding: "16px 18px",
+                  marginBottom: "10px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "16px",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, color: "var(--text-primary)" }}>
+                    @{partner.handle}
+                  </div>
+                  <div style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)", marginTop: "3px" }}>
+                    {partner.shared_commitments} shared · {partner.kept_count} kept ·{" "}
+                    {partner.broken_count} broken
+                  </div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontWeight: 700, color: "var(--accent-primary)" }}>
+                    {partner.reputation_score.toFixed(1)}
+                  </div>
+                  <div style={{ color: "var(--text-secondary)", fontSize: "10px" }}>reputation</div>
+                </div>
+              </div>
+            </Link>
+          ))}
         </div>
       )}
     </div>

@@ -7,7 +7,7 @@ GET /users/{handle}/reputation-history — reputation events list
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -79,6 +79,57 @@ async def search_users(
     )
     users = result.scalars().all()
     return [{"handle": u.handle, "id": str(u.id)} for u in users]
+
+
+@router.get("/{handle}/partners", response_model=list[dict])
+async def get_user_partners(
+    handle: str,
+    limit: int = Query(50, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+):
+    """People who served as jurors on this user's commitments."""
+    result = await db.execute(select(User).where(User.handle == handle))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    partner = User.__table__.alias("partner")
+    rows = await db.execute(
+        select(
+            partner.c.id,
+            partner.c.handle,
+            partner.c.reputation_score,
+            func.count(Commitment.id).label("shared_commitments"),
+            func.count(case((Commitment.status == CommitmentStatus.MET, 1))).label("kept"),
+            func.count(case((Commitment.status == CommitmentStatus.BROKEN, 1))).label("broken"),
+            func.max(Commitment.created_at).label("last_shared_at"),
+        )
+        .select_from(CommitmentJuror)
+        .join(Commitment, Commitment.id == CommitmentJuror.commitment_id)
+        .join(partner, partner.c.id == CommitmentJuror.juror_id)
+        .where(
+            or_(
+                Commitment.author_id == user.id,
+                Commitment.accountable_id == user.id,
+            ),
+            partner.c.id != user.id,
+        )
+        .group_by(partner.c.id, partner.c.handle, partner.c.reputation_score)
+        .order_by(func.count(Commitment.id).desc(), partner.c.handle.asc())
+        .limit(limit)
+    )
+    return [
+        {
+            "user_id": str(row.id),
+            "handle": row.handle,
+            "reputation_score": float(row.reputation_score or 0),
+            "shared_commitments": row.shared_commitments,
+            "kept_count": row.kept,
+            "broken_count": row.broken,
+            "last_shared_at": row.last_shared_at.isoformat() if row.last_shared_at else None,
+        }
+        for row in rows.all()
+    ]
 
 
 @router.get("/{handle}", response_model=dict)

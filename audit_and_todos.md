@@ -22,7 +22,18 @@ Based on the Product Requirements Document (PRD), the platform is currently at P
 - [x] **Deployable artifacts:** non-root backend/frontend Dockerfiles and `docker-compose.prod.yml`, with migrations run before API start.
 - [x] **List bounds:** limit/offset caps on notifications, reputation history, user commitments and verdict history.
 - [x] **Accessibility baseline:** skip link, `main` landmark, labelled search, exposed menu state and focus-visible styles.
-- [ ] **License:** still no license file; that is an owner decision, not a code change.
+- [~] **License:** `LICENSE` is now an explicit placeholder. The owner must choose a license; no license was selected in code.
+
+### India PRD Gap Closure (2026-12-09)
+- [x] **Bridging verification:** civic verdicts now require support from at least two dissimilar voting clusters. Past ballots build a pairwise agreement matrix (minimum 3 shared ballots), average-linkage clustering groups jurors, cold start falls back to majority, and every civic result is stored in `bridging_results` and served by `GET /commitments/{id}/bridging`. Personal and vendor commitments keep the majority rule.
+- [x] **Private jury invites:** `commitment_jurors.invite_status` is pending/accepted/declined. Jurors accept or decline through `POST /commitments/{id}/jury/respond`; only accepted jurors vote, quorum counts accepted seats, and authors can invite replacements after a decline. Invite notifications carry a commitment deep link.
+- [x] **India notification channels:** users have `preferred_channel`, `locale`, and `phone_number`. The outbox supports Resend, Twilio or Meta WhatsApp Cloud API, and a generic webhook. WhatsApp is off by default and needs env credentials.
+- [x] **Hindi and Marathi:** the frontend has an EN/HI/MR locale provider. Shell, home feed, civic/vendor tabs, create flow, commitment page, jury voting, and invite/bridging text are extracted. Machine drafts are listed in `TRANSLATION_REVIEW.md`; user-generated content is not translated.
+- [x] **Cleanup:** removed the stale `check-contradictions` docstring, removed the legacy Supabase `/login` page, added `GET /users/{handle}/partners` plus a real partner list UI, and added a `LICENSE` placeholder.
+- [ ] **Native translation review:** Hindi and Marathi are drafts only.
+- [ ] **License choice:** owner decision; the placeholder grants no rights.
+
+**Source note:** `vouch-india-prd.md` was not present in the repository during this pass. The task text and the existing audit files were used as the requirement source.
 
 ### Out of Scope (Deprioritized)
 - **Mobile App:** The PRD mentions React Native for mobile check-ins and notifications. This is currently out of scope and deprioritized so we can focus on core web functionality.

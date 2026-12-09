@@ -32,7 +32,8 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 | Commitments | Create, read and list commitments with states and deadlines | `backend/app/routers/commitments.py` |
 | Milestones | Add, delete, submit and verify milestones per commitment | `backend/app/routers/milestones.py` |
 | Evidence | Submit and list evidence attached to a commitment | `backend/app/routers/evidence.py` |
-| Juries | Ward-bound civic pools, cross-cluster bridging, one appeal per disputed verdict, slashable reputation bonds | `backend/app/routers/jury_pool.py`, `services/bridging.py` |
+| Juries | Ward-bound civic pools, cross-cluster bridging, invite acceptance, one appeal per disputed verdict, slashable reputation bonds | `backend/app/routers/jury_pool.py`, `routers/jury_invite.py`, `services/bridging.py` |
+| Languages | English, Hindi, and Marathi UI drafts; user locale stored in the profile | `frontend/src/lib/i18n.tsx`, `TRANSLATION_REVIEW.md` |
 | Verdicts | Verdict history per user and commitment | `backend/app/routers/verdict_history.py` |
 | Discovery | Server-side search, real My Commitments / My Activity pages | `frontend/src/app/explore`, `my-*` |
 | Saved | Durable per-user bookmarks | `backend/app/routers/saved.py` |
@@ -41,7 +42,7 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 | Sources | Source documents and public transcripts feeding commitments | `backend/app/routers/sources.py` |
 | DAO tracking | Proposals and conversion of a proposal into a source document | `backend/app/routers/dao.py` |
 | Area / civic view | Activity feed and ward-level views | `backend/app/routers/area.py` |
-| Reports & notifications | Report submission, in-app notifications, and optional Resend/webhook delivery from an outbox | `backend/app/routers/reports.py`, `services/notification_delivery.py` |
+| Reports & notifications | Report submission, in-app notifications, and optional Resend/WhatsApp/webhook delivery from an outbox | `backend/app/routers/reports.py`, `services/notification_delivery.py`, `services/notification_providers.py` |
 | Deadlines | Background workers for deadline checks and reputation recompute | `backend/app/jobs/` |
 | AI checks | Gemini evaluates falsifiability, extracts promises and flags contradictions (toggleable with `VOUCH_ENABLE_LLM_CHECK`) | `backend/app/services/` |
 | On-chain anchoring | `VouchAnchor` stores commitment-hash Merkle roots; `VouchReputation` stores EIP-191-signed scores with on-chain verification; batch leaves are stored in Postgres and served as inclusion proofs | `contracts/contracts/`, `backend/app/routers/anchor.py` |
@@ -177,6 +178,12 @@ The API container runs `alembic upgrade head` before starting. Set Privy, Gemini
 | `VOUCH_RESEND_API_KEY` | Optional Resend key for notification email |
 | `VOUCH_NOTIFICATION_FROM_EMAIL` | Verified sender for notification email |
 | `VOUCH_NOTIFICATION_WEBHOOK_URL` | Optional webhook for forwarding notifications |
+| `VOUCH_WHATSAPP_PROVIDER` | `twilio` or `meta`; leave unset to disable WhatsApp |
+| `VOUCH_WHATSAPP_FROM` | Twilio sender or Meta phone number ID |
+| `VOUCH_TWILIO_ACCOUNT_SID` | Twilio account SID |
+| `VOUCH_TWILIO_AUTH_TOKEN` | Twilio auth token |
+| `VOUCH_META_WHATSAPP_TOKEN` | Meta Cloud API access token |
+| `VOUCH_META_WHATSAPP_PHONE_ID` | Meta Cloud API phone number ID |
 | `PRIVATE_KEY` | Backend signer for reputation attestations and anchoring |
 | `POLYGON_AMOY_RPC_URL` | RPC endpoint |
 | `REPUTATION_CONTRACT_ADDRESS` | Deployed `VouchReputation` address |
@@ -185,7 +192,7 @@ The API container runs `alembic upgrade head` before starting. Set Privy, Gemini
 
 ## API
 
-The API is grouped by router: commitments, milestones, evidence, jury pool, votes, verdict history, sources, DAO, area, reports, notifications, users and auth, plus `/health`.
+The API is grouped by router: commitments, milestones, evidence, jury pool, jury invites, bridging, votes, verdict history, sources, DAO, area, reports, notifications, users and auth, plus `/health`.
 
 | Method | Route | Purpose |
 | --- | --- | --- |

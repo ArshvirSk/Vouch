@@ -39,5 +39,5 @@ User-generated content is not translated. This includes commitment titles, descr
 
 - API error messages are English only.
 - Email and WhatsApp templates are English only.
-- The `/login` legacy page is not translated.
+- The legacy `/login` page was removed; sign-in uses the Privy flow.
 - Machine translation is a first draft. Do not treat it as approved copy.

@@ -6,7 +6,6 @@ Endpoints:
   POST /sources/{id}/extract           — run LLM extraction (moderator)
   POST /sources/{id}/review            — moderator source-level decision
   POST /sources/{id}/extractions/{eid}/review — approve → publishes a public commitment
-  POST /sources/{id}/check-contradictions     — run AI contradiction detection
   GET  /contradictions                 — list open flags for community review
   POST /contradictions/{id}/review     — moderator confirm/dismiss
 

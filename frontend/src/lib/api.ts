@@ -564,6 +564,20 @@ export async function getUserProfile(handle: string) {
   return apiFetch<UserProfile>(`/users/${handle}`);
 }
 
+export interface PartnerRecord {
+  user_id: string;
+  handle: string;
+  reputation_score: number;
+  shared_commitments: number;
+  kept_count: number;
+  broken_count: number;
+  last_shared_at: string | null;
+}
+
+export async function getUserPartners(handle: string) {
+  return apiFetch<PartnerRecord[]>(`/users/${handle}/partners`);
+}
+
 // ─── Area activity (Active in Your Area) ─────────
 
 export interface AreaPin {
