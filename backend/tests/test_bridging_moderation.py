@@ -53,6 +53,7 @@ from app.routers import admin as admin_module
 from app.routers.admin import BridgingFlagDecision, resolve_bridging_flag
 from app.routers.jury_pool import join_jury_pool
 from app.services.bridging import BridgingOutcome
+from app.config import get_settings
 from app.services.jury_resolution import resolve_commitment
 from app.services.reputation_service import recompute_reputation
 
@@ -364,11 +365,47 @@ async def test_voiding_a_ballot_appends_reversal_events(db):
     assert {event.reverses_event_id for event in reversals} == {accurate.id, slashed.id}
     assert sum(float(event.delta) for event in reversals) == -1.0
 
-    # All four rows net to zero. Decay weighting puts the newer reversal rows
-    # slightly ahead, so the recomputed score is neutral but not exactly 0.
+    # All four rows net to zero, and each reversal shares its original's
+    # decay weight, so the recomputed score is exactly neutral.
     assert sum(float(event.delta) for event in events) == 0.0
     score = await recompute_reputation(db, voters[0].id)
-    assert abs(score) < 0.1
+    assert score == 0.0
+
+
+@pytest.mark.asyncio
+async def test_reversal_takes_the_decay_weight_of_the_original_event(db):
+    _mod, voters, _commitment, _result = await _seed(db)
+    user = voters[0]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    older = ReputationEvent(
+        user_id=user.id,
+        delta=5.0,
+        reason=ReputationReason.JURY_ACCURATE,
+        created_at=now - timedelta(days=20),
+    )
+    original = ReputationEvent(
+        user_id=user.id,
+        delta=2.0,
+        reason=ReputationReason.JURY_ACCURATE,
+        created_at=now - timedelta(days=1),
+    )
+    db.add_all([older, original])
+    await db.commit()
+    db.add(ReputationEvent(
+        user_id=user.id,
+        delta=-2.0,
+        reason=ReputationReason.VOIDED_BY_MODERATION,
+        reverses_event_id=original.id,
+        created_at=now,
+    ))
+    await db.commit()
+
+    score = await recompute_reputation(db, user.id)
+
+    decay = get_settings().reputation_decay_factor
+    # The fresh reversal is weighted like its one-day-old original, so only
+    # the 20-day-old 5.0 event is decayed once.
+    assert score == round(0.6 * (5.0 * decay), 2)
 
 
 @pytest.mark.asyncio

@@ -44,11 +44,28 @@ async def recompute_reputation(db: AsyncSession, user_id: uuid.UUID) -> float:
     if not events:
         return 0.0
 
-    # Decay-weighted sum
-    score = 0.0
-    for i, event in enumerate(events):
-        weight = decay ** i
-        score += float(event.delta) * weight
+    # Decay-weighted sum. A compensating row is anchored to the event it
+    # reverses, so both rows share one weight and a voided pair nets to
+    # exactly zero no matter when the reversal was written.
+    created_at = {event.id: event.created_at for event in events}
+
+    def anchor(event: ReputationEvent):
+        if event.reverses_event_id is not None:
+            original = created_at.get(event.reverses_event_id)
+            if original is not None:
+                return original
+        return event.created_at
+
+    ranks = {
+        moment: index
+        for index, moment in enumerate(
+            sorted({anchor(event) for event in events}, reverse=True)
+        )
+    }
+    score = sum(
+        float(event.delta) * decay ** ranks[anchor(event)]
+        for event in events
+    )
 
     # Also compute percentage-based component
     commitment_result = await db.execute(
