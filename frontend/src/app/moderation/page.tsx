@@ -321,7 +321,10 @@ export default function ModerationPage() {
                 </div>
                 <p style={{ color: "var(--text-secondary)", margin: "8px 0" }}>{r.reason}</p>
                 <div style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)", marginBottom: "8px" }}>
-                  {isBridging ? "System flag" : `Reported by @${r.reporter_handle}`} · {formatDate(r.created_at)}
+                  {r.kind === "bridging" || r.kind === "quorum_lost"
+                    ? "System flag"
+                    : `Reported by @${r.reporter_handle}`}{" "}
+                  · {formatDate(r.created_at)}
                 </div>
                 {isBridging ? (
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>

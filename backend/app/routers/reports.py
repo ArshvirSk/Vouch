@@ -53,7 +53,7 @@ async def list_reports(
     query = (
         select(Report, Commitment, User)
         .join(Commitment, Commitment.id == Report.commitment_id)
-        .join(User, User.id == Report.reporter_id)
+        .outerjoin(User, User.id == Report.reporter_id)
     )
     if status_filter:
         query = query.where(Report.status == status_filter)
@@ -62,11 +62,11 @@ async def list_reports(
     items = [
         {
             "id": str(report.id),
-            "kind": "report",
+            "kind": report.kind or "user",
             "reason": report.reason,
             "status": report.status,
             "created_at": report.created_at.isoformat(),
-            "reporter_handle": reporter.handle,
+            "reporter_handle": reporter.handle if reporter else "system",
             "commitment_id": str(commitment.id),
             "commitment_title": commitment.title,
         }

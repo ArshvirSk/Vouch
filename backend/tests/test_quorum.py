@@ -46,6 +46,7 @@ from app.models.commitment import (
     JuryPool,
 )
 from app.models.notification import Notification, NotificationType
+from app.models.report import Report
 from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.user import User
 from app.routers.jury_invite import InviteResponseRequest, respond_to_invite
@@ -338,4 +339,85 @@ async def test_quorum_lost_does_not_penalize_the_author(db):
         )
     )).scalars().all()
     assert events == []
+
+
+async def _collapse(db, author, title):
+    commitment = Commitment(
+        author_id=author.id,
+        title=title,
+        measurable_condition="The jury keeps enough seats to vote",
+        deadline=datetime.now(timezone.utc) + timedelta(days=10),
+        content_hash=f"hash-{uuid.uuid4()}",
+        status=CommitmentStatus.IN_VERIFICATION,
+        category="civic",
+        is_public=True,
+        jury_pool_size=3,
+        ward="Ward 1",
+        vote_window_extended=True,
+    )
+    db.add(commitment)
+    await db.flush()
+    return commitment
+
+
+@pytest.mark.asyncio
+async def test_second_quorum_loss_within_90_days_queues_a_review(db):
+    author = _user()
+    db.add(author)
+    await db.flush()
+    first = await _collapse(db, author, "First collapse")
+    second = await _collapse(db, author, "Second collapse")
+    await db.commit()
+
+    result_one = await ensure_quorum(db, first)
+    await db.commit()
+    assert result_one["action"] == "disputed"
+    assert result_one["moderation_review"] is False
+
+    result_two = await ensure_quorum(db, second)
+    await db.commit()
+    assert result_two["moderation_review"] is True
+
+    reports = (await db.execute(
+        select(Report).where(Report.kind == "quorum_lost")
+    )).scalars().all()
+    assert len(reports) == 1
+    assert reports[0].commitment_id == second.id
+    assert reports[0].status == "pending"
+    assert reports[0].reporter_id is None
+
+    # Review only. No penalty event and no change to the author's streak.
+    assert author.current_streak == 0
+    events = (await db.execute(
+        select(ReputationEvent).where(
+            ReputationEvent.commitment_id.in_([first.id, second.id])
+        )
+    )).scalars().all()
+    assert events == []
+
+
+@pytest.mark.asyncio
+async def test_quorum_loss_older_than_90_days_does_not_queue(db):
+    author = _user()
+    db.add(author)
+    await db.flush()
+    first = await _collapse(db, author, "Old collapse")
+    second = await _collapse(db, author, "New collapse")
+    await db.commit()
+
+    await ensure_quorum(db, first)
+    await db.commit()
+    old = (await db.execute(
+        select(BridgingResult).where(BridgingResult.commitment_id == first.id)
+    )).scalar_one()
+    old.created_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=100)
+    await db.commit()
+
+    result = await ensure_quorum(db, second)
+    await db.commit()
+    assert result["moderation_review"] is False
+    reports = (await db.execute(
+        select(Report).where(Report.kind == "quorum_lost")
+    )).scalars().all()
+    assert reports == []
 

@@ -232,8 +232,8 @@ export interface ReportItem {
   reporter_handle: string;
   commitment_id: string;
   commitment_title: string;
-  /** Bridging flags are system-generated queue entries, not user reports. */
-  kind?: "report" | "bridging";
+  /** Bridging flags and quorum collapses are system queue entries. */
+  kind?: "report" | "user" | "bridging" | "quorum_lost";
 }
 
 export async function listSources(status?: string) {

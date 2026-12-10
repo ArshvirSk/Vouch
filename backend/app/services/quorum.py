@@ -25,12 +25,14 @@ from app.models.commitment import (
     JuryPool,
 )
 from app.models.notification import Notification, NotificationType
+from app.models.report import Report
 from app.models.user import User
 from app.services.jury_weighting import juror_weight, weighted_pick_without_replacement
 from app.services.verdict_history import record_snapshot
 
 MIN_QUORUM_SEATS = 3
 MIN_PRIVATE_SEATS = 2
+QUORUM_LOSS_WINDOW_DAYS = 90
 ACTIVE_SEAT_STATUSES = ("accepted", "pending")
 
 
@@ -166,6 +168,45 @@ async def _notify_extension(
     return sent
 
 
+async def _open_quorum_loss_review(
+    db: AsyncSession, commitment: Commitment, now: datetime
+) -> bool:
+    """Queue a repeat quorum collapse for a moderator. No penalty is applied."""
+    since = now - timedelta(days=QUORUM_LOSS_WINDOW_DAYS)
+    prior = (await db.execute(
+        select(func.count())
+        .select_from(BridgingResult)
+        .join(Commitment, Commitment.id == BridgingResult.commitment_id)
+        .where(
+            Commitment.author_id == commitment.author_id,
+            BridgingResult.reason == "quorum_lost",
+            BridgingResult.commitment_id != commitment.id,
+            BridgingResult.created_at >= since,
+        )
+    )).scalar() or 0
+    if prior < 1:
+        return False
+    existing = await db.execute(
+        select(Report.id).where(
+            Report.commitment_id == commitment.id,
+            Report.kind == "quorum_lost",
+        )
+    )
+    if existing.first() is not None:
+        return False
+    db.add(Report(
+        reporter_id=None,
+        kind="quorum_lost",
+        commitment_id=commitment.id,
+        reason=(
+            f"Repeat quorum collapse: this author had {prior} quorum_lost "
+            f"verdict(s) in the last {QUORUM_LOSS_WINDOW_DAYS} days."
+        ),
+        status="pending",
+    ))
+    return True
+
+
 async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
     """Restore quorum or resolve the commitment. Caller commits."""
     target = await quorum_target(db, commitment)
@@ -235,6 +276,8 @@ async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
             reason="quorum_lost",
             clusters=[],
         ))
+    await db.flush()
+    review = await _open_quorum_loss_review(db, commitment, now)
     return {
         "commitment_id": str(commitment.id),
         "action": "disputed",
@@ -242,4 +285,5 @@ async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
         "added": added,
         "seats": seats,
         "target": target,
+        "moderation_review": review,
     }
