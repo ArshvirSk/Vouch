@@ -181,7 +181,8 @@ async def main() -> int:
         listing = await m_router.list_milestones(cid, db=db)
         results.append(ok("2 milestones created, progress 0", listing.total_count == 2 and listing.progress == 0.0))
 
-        m1 = listing.milestones[0]
+        # Both milestones share the default position, so pick by title.
+        m1 = next(m for m in listing.milestones if m.title == "Draft chapter 1")
         await m_router.submit_milestone(cid, m1.id, db=db, current_user=a)
         try:
             await m_router.verify_milestone(cid, m1.id, MilestoneStatusUpdate(decision="verified"), db=db, current_user=a)
