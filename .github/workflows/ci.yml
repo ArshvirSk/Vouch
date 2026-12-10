@@ -94,6 +94,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Test the E2E auth build guard
+        run: npm run test:guard
+      - name: Refuse an E2E auth build
+        run: node scripts/check-no-e2e-auth.mjs
       - run: npm run build
 
   contracts:

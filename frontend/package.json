@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-no-e2e-auth.mjs",
     "build": "next build",
+    "test:guard": "node --test scripts/check-no-e2e-auth.test.mjs",
     "start": "next start",
     "lint": "eslint",
     "test:ui": "playwright test"
