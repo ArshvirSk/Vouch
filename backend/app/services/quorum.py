@@ -2,9 +2,11 @@
 
 Order of attempts, once per call:
 1. Fill the missing seats from the commitment's jury pool and notify them.
-2. If the pool cannot fill them, extend the voting window once.
+2. If the pool cannot fill them, extend the voting window once by the
+   configured vote window and notify the author and every seated juror.
 3. If the commitment is already extended and still short, resolve it as
-   disputed with reason ``quorum_lost``.
+   disputed with reason ``quorum_lost``. No reputation event is written for
+   the collapse, so the author and the jurors are not penalized.
 """
 
 import uuid
@@ -13,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models.bridging import BridgingResult
 from app.models.commitment import (
     Commitment,
@@ -135,6 +138,34 @@ async def _draw_from_pool(
     return count
 
 
+async def _notify_extension(
+    db: AsyncSession, commitment: Commitment, hours: int, until: datetime
+) -> int:
+    """Tell the author and every seated juror about the longer window."""
+    recipients: list[uuid.UUID] = [commitment.author_id]
+    seats = await db.execute(
+        select(CommitmentJuror.juror_id).where(
+            CommitmentJuror.commitment_id == commitment.id,
+            CommitmentJuror.invite_status.in_(ACTIVE_SEAT_STATUSES),
+        )
+    )
+    recipients.extend(juror_id for (juror_id,) in seats.all())
+    sent = 0
+    for user_id in dict.fromkeys(recipients):
+        db.add(Notification(
+            user_id=user_id,
+            type=NotificationType.VOTE_OPEN,
+            message=(
+                f"The voting window for '{commitment.title}' was extended by "
+                f"{hours} hours after a jury seat was lost. Voting now closes "
+                f"{until.isoformat(timespec='minutes')} UTC."
+            ),
+            link=f"/commitment/{commitment.id}",
+        ))
+        sent += 1
+    return sent
+
+
 async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
     """Restore quorum or resolve the commitment. Caller commits."""
     target = await quorum_target(db, commitment)
@@ -169,14 +200,20 @@ async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if not commitment.vote_window_extended:
+        hours = get_settings().vote_window_hours
         commitment.vote_window_extended = True
-        commitment.voting_ends_at = now + timedelta(hours=72)
+        commitment.voting_ends_at = now + timedelta(hours=hours)
+        notified = await _notify_extension(
+            db, commitment, hours, commitment.voting_ends_at
+        )
         return {
             "commitment_id": str(commitment.id),
             "action": "extended",
             "added": added,
             "seats": seats,
             "target": target,
+            "hours": hours,
+            "notified": notified,
             "voting_ends_at": commitment.voting_ends_at.isoformat(),
         }
 

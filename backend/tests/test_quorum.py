@@ -37,6 +37,7 @@ def _sqlite_compat():
     yield
 
 
+from app.config import get_settings
 from app.models.bridging import BridgingResult
 from app.models.commitment import (
     Commitment,
@@ -166,19 +167,31 @@ async def test_short_quorum_refills_from_the_pool_and_notifies(db):
 
 
 @pytest.mark.asyncio
-async def test_empty_pool_extends_the_voting_window_once(db):
-    _, commitment = await _seed_commitment(db)
+async def test_empty_pool_extends_the_window_and_notifies_author_and_seats(db):
+    author, commitment = await _seed_commitment(db)
 
     result = await ensure_quorum(db, commitment)
     await db.commit()
 
+    hours = get_settings().vote_window_hours
     assert result["action"] == "extended"
+    assert result["hours"] == hours
     refreshed = await db.get(Commitment, commitment.id)
     assert refreshed.vote_window_extended is True
     assert refreshed.voting_ends_at is not None
-    expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=72)
+    expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)
     assert abs((refreshed.voting_ends_at - expected).total_seconds()) < 60
     assert refreshed.status == CommitmentStatus.IN_VERIFICATION
+
+    notes = (await db.execute(
+        select(Notification).where(
+            Notification.type == NotificationType.VOTE_OPEN,
+        )
+    )).scalars().all()
+    recipients = {note.user_id for note in notes}
+    assert author.id in recipients
+    assert len(recipients) == 3  # author + two accepted jurors
+    assert result["notified"] == 3
 
 
 @pytest.mark.asyncio
