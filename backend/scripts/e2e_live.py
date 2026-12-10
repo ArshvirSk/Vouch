@@ -214,18 +214,12 @@ async def main() -> int:
         )
         results.append(ok("source submitted", src.status == SourceStatus.PENDING.value))
 
-        try:
-            extracted = await s_router.run_extraction(src.id, db=db, current_user=mod)
-            n_drafts = len(extracted.extractions)
-            results.append(ok(
-                "LIVE Gemini extraction ran", n_drafts >= 1,
-                f"{n_drafts} draft(s), source status={extracted.status}",
-            ))
-        except Exception as exc:
-            # No Gemini credits or no LLM config: the rest of the pipeline is
-            # still exercised, so record this step as skipped, not failed.
-            print(f"  [SKIP] LIVE Gemini extraction unavailable — {exc}")
-            n_drafts = 0
+        extracted = await s_router.run_extraction(src.id, db=db, current_user=mod)
+        n_drafts = len(extracted.extractions)
+        results.append(ok(
+            "LIVE Gemini extraction ran", n_drafts >= 1,
+            f"{n_drafts} draft(s), source status={extracted.status}",
+        ))
 
         if n_drafts:
             # Point the first draft at a real Vouch handle (moderator correction step)
