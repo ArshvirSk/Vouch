@@ -162,7 +162,7 @@ export function CivicDetailHeader({
             {resolved ? (
               commitment.status === "met" ? <Check size={15} /> : commitment.status === "broken" ? <X size={15} /> : <Scale size={15} />
             ) : null}
-            {commitment.status === "met" ? "MET" : commitment.status === "broken" ? "BROKEN" : commitment.status === "disputed" ? "DISPUTED" : commitment.status === "in_verification" ? "IN VERIFICATION" : commitment.status === "expired" ? "EXPIRED" : commitment.status === "evidence_submitted" ? "AWAITING EVIDENCE" : "OPEN"}
+            {commitment.status === "met" ? "MET" : commitment.status === "broken" ? "BROKEN" : commitment.status === "disputed" ? "DISPUTED" : commitment.status === "in_verification" ? "IN VERIFICATION" : commitment.status === "expired" ? "EXPIRED" : commitment.status === "evidence_submitted" ? "AWAITING EVIDENCE" : commitment.status === "waiting_for_jurors" ? "WAITING FOR JURORS" : "OPEN"}
           </span>
         </div>
       </div>

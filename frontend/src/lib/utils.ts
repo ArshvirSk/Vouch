@@ -38,6 +38,7 @@ export function getStatusLabel(status: string): string {
     open: "Open",
     evidence_submitted: "Evidence Submitted",
     in_verification: "In Verification",
+    waiting_for_jurors: "Waiting for Jurors",
     met: "Met",
     broken: "Broken",
     disputed: "Disputed",

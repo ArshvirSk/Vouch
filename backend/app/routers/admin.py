@@ -316,6 +316,41 @@ async def resolve_bridging_flag(
 WAITING_RESOLVE_DAYS = 7
 
 
+@router.get("/commitments/waiting", response_model=list[dict])
+async def list_waiting_commitments(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
+    """List appeals that wait for a large enough jury pool, oldest first.
+
+    ``can_resolve`` turns true after the seven-day window, when a moderator may
+    end the wait by hand.
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    rows = await db.execute(
+        select(Commitment)
+        .where(Commitment.status == CommitmentStatus.WAITING_FOR_JURORS)
+        .order_by(Commitment.waiting_for_jurors_since.asc())
+        .limit(200)
+    )
+    items: list[dict] = []
+    for commitment in rows.scalars().all():
+        since = commitment.waiting_for_jurors_since
+        category = getattr(commitment.category, "value", commitment.category)
+        items.append({
+            "id": str(commitment.id),
+            "title": commitment.title,
+            "category": category,
+            "waiting_since": since.isoformat() if since else None,
+            "days_waiting": (now - since).days if since else 0,
+            "can_resolve": (
+                since is not None
+                and since <= now - timedelta(days=WAITING_RESOLVE_DAYS)
+            ),
+        })
+    return items
+
+
 @router.post("/commitments/{commitment_id}/resolve-waiting")
 async def resolve_waiting_commitment(
     commitment_id: uuid.UUID,

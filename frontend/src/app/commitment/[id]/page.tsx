@@ -24,6 +24,32 @@ import { useI18n } from "@/lib/i18n";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
 
+function WaitingForJurorsNotice({ text }: { text: string }) {
+  return (
+    <div
+      className="card"
+      style={{
+        marginBottom: "20px",
+        padding: "16px 18px",
+        display: "flex",
+        gap: "10px",
+        alignItems: "flex-start",
+        borderLeft: "3px solid var(--accent-disputed)",
+      }}
+    >
+      <Users size={18} style={{ color: "var(--accent-disputed)", flexShrink: 0 }} />
+      <div>
+        <div style={{ fontWeight: 600, marginBottom: "4px" }}>
+          Waiting for jurors
+        </div>
+        <div style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)" }}>
+          {text}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function CommitmentDetailPage({
   params,
 }: {
@@ -192,6 +218,9 @@ export default function CommitmentDetailPage({
             token={user.token}
             onUpdated={(status) => setInvite({ ...invite, invite_status: status, can_vote: status === "accepted" })}
           />
+        )}
+        {commitment.status === "waiting_for_jurors" && (
+          <WaitingForJurorsNotice text={t("commitment.waitingForJurors")} />
         )}
         <CivicDetailPage
           commitment={commitment}
@@ -362,6 +391,10 @@ export default function CommitmentDetailPage({
             ` · Resolved ${formatDate(commitment.resolved_at)}`}
         </div>
       </div>
+
+      {commitment.status === "waiting_for_jurors" && (
+        <WaitingForJurorsNotice text={t("commitment.waitingForJurors")} />
+      )}
 
       <AppealBox commitment={commitment} onAppealed={(c) => setCommitment(c)} />
 

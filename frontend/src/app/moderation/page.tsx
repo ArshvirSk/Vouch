@@ -13,16 +13,19 @@ import {
   resolveReport,
   resolveBridgingFlag,
   getBridgingMetrics,
+  listWaitingCommitments,
+  resolveWaitingCommitment,
   type SourceDocument,
   type ContradictionFlag,
   type ReportItem,
   type BridgingMetrics,
+  type WaitingCommitment,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/utils";
-import { AlertTriangle, FileText, Flag, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Clock, FileText, Flag, ShieldCheck } from "lucide-react";
 
-type Tab = "sources" | "contradictions" | "reports";
+type Tab = "sources" | "contradictions" | "waiting" | "reports";
 
 export default function ModerationPage() {
   const { user } = useAuth();
@@ -30,6 +33,7 @@ export default function ModerationPage() {
   const [sources, setSources] = useState<SourceDocument[]>([]);
   const [contradictions, setContradictions] = useState<ContradictionFlag[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [waiting, setWaiting] = useState<WaitingCommitment[]>([]);
   const [metrics, setMetrics] = useState<BridgingMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +65,11 @@ export default function ModerationPage() {
     } catch {
       // Non-moderator or metrics unavailable: the queue still loads.
       setMetrics(null);
+    }
+    try {
+      setWaiting(await listWaitingCommitments(user.token));
+    } catch {
+      setWaiting([]);
     }
   }, [user]);
 
@@ -137,6 +146,12 @@ export default function ModerationPage() {
               onClick={() => setTab("contradictions")}
             >
               Contradictions ({contradictions.length})
+            </button>
+            <button
+              className={`status-tab ${tab === "waiting" ? "active" : ""}`}
+              onClick={() => setTab("waiting")}
+            >
+              Waiting appeals ({waiting.length})
             </button>
             <button
               className={`status-tab ${tab === "reports" ? "active" : ""}`}
@@ -299,6 +314,44 @@ export default function ModerationPage() {
                     >
                       Dismiss
                     </button>
+                  </div>
+                </div>
+              ))
+            )
+          ) : tab === "waiting" ? (
+            waiting.length === 0 ? (
+              <Empty label="No appeals are waiting for jurors" />
+            ) : (
+              waiting.map((w) => (
+                <div key={w.id} className="card" style={{ padding: "18px", marginBottom: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <Clock size={16} style={{ color: "var(--accent-disputed)" }} />
+                    <Link href={`/commitment/${w.id}`} style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                      {w.title}
+                    </Link>
+                    <span className="pill" style={{ fontSize: "10px" }}>Waiting for jurors</span>
+                  </div>
+                  <p style={{ color: "var(--text-secondary)", margin: "8px 0" }}>
+                    The jury pool is too small. The scheduler retries every 15 minutes.
+                    {" "}
+                    Waiting {w.days_waiting} day{w.days_waiting === 1 ? "" : "s"}
+                    {w.waiting_since ? ` since ${formatDate(w.waiting_since)}` : ""}.
+                  </p>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    <button
+                      className="btn btn-outline"
+                      disabled={busy === `wait-${w.id}` || !w.can_resolve}
+                      onClick={() =>
+                        run(`wait-${w.id}`, () => resolveWaitingCommitment(w.id, user.token))
+                      }
+                    >
+                      {busy === `wait-${w.id}` ? "Resolving..." : "Resolve as disputed"}
+                    </button>
+                    {!w.can_resolve && (
+                      <span style={{ color: "var(--text-secondary)", fontSize: "var(--font-caption)" }}>
+                        Manual resolve opens after 7 days of waiting.
+                      </span>
+                    )}
                   </div>
                 </div>
               ))

@@ -316,6 +316,26 @@ export async function resolveBridgingFlag(
   );
 }
 
+export interface WaitingCommitment {
+  id: string;
+  title: string;
+  category: string;
+  waiting_since: string | null;
+  days_waiting: number;
+  can_resolve: boolean;
+}
+
+export async function listWaitingCommitments(token: string) {
+  return apiFetch<WaitingCommitment[]>("/admin/commitments/waiting", { token });
+}
+
+export async function resolveWaitingCommitment(commitmentId: string, token: string) {
+  return apiFetch<{ id: string; status: string; reason: string }>(
+    `/admin/commitments/${commitmentId}/resolve-waiting`,
+    { method: "POST", token }
+  );
+}
+
 export async function resolveReport(
   reportId: string,
   decision: "reviewed" | "dismissed" | "action_taken",

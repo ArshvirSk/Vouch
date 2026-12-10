@@ -48,7 +48,10 @@ from app.models.commitment import (
 from app.models.notification import Notification, NotificationType
 from app.models.user import User
 from app.models.vote import Vote, VoteChoice
-from app.routers.admin import resolve_waiting_commitment
+from app.routers.admin import (
+    list_waiting_commitments,
+    resolve_waiting_commitment,
+)
 from app.routers.commitments import AppealRequest, appeal_commitment
 from app.tasks.appeals import retry_waiting_appeals
 
@@ -258,6 +261,38 @@ async def test_waiting_appeal_stays_waiting_while_the_pool_is_short(db):
 
 
 @pytest.mark.asyncio
+async def test_moderators_see_waiting_appeals_and_the_resolve_window(db):
+    author, commitment, _lost = await _seed(db, pool_members=2)
+    moderator = _user()
+    moderator.is_moderator = True
+    db.add(moderator)
+    await db.commit()
+    await appeal_commitment(
+        commitment.id,
+        AppealRequest(reason="Please hear this again with new residents"),
+        db=db,
+        current_user=author,
+    )
+
+    items = await list_waiting_commitments(db=db, current_user=moderator)
+
+    assert [item["id"] for item in items] == [str(commitment.id)]
+    assert items[0]["days_waiting"] == 0
+    assert items[0]["can_resolve"] is False
+
+    refreshed = await db.get(Commitment, commitment.id)
+    refreshed.waiting_for_jurors_since = (
+        datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=8)
+    )
+    await db.commit()
+
+    later = await list_waiting_commitments(db=db, current_user=moderator)
+
+    assert later[0]["days_waiting"] == 8
+    assert later[0]["can_resolve"] is True
+
+
+@pytest.mark.asyncio
 async def test_moderator_resolves_a_stale_waiting_appeal(db):
     author, commitment, _lost = await _seed(db, pool_members=2)
     await appeal_commitment(
@@ -293,3 +328,6 @@ async def test_moderator_resolves_a_stale_waiting_appeal(db):
     assert final.status == CommitmentStatus.DISPUTED
     assert final.waiting_for_jurors_since is None
     assert final.resolved_at is not None
+
+    remaining = await list_waiting_commitments(db=db, current_user=moderator)
+    assert remaining == []
