@@ -12,7 +12,11 @@ if config.config_file_name is not None:
 
 from app.config import get_settings
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url_sync)
+# requirements.txt ships psycopg (v3), not psycopg2, so use that driver.
+database_url = settings.database_url_sync
+if database_url.startswith("postgresql://"):
+    database_url = "postgresql+psycopg://" + database_url[len("postgresql://"):]
+config.set_main_option("sqlalchemy.url", database_url)
 
 target_metadata = Base.metadata
 

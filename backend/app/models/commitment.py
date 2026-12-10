@@ -117,10 +117,11 @@ class Commitment(Base):
         Enum(CommitmentCategory, values_callable=lambda obj: [e.value for e in obj]),
         default=CommitmentCategory.PERSONAL,
         server_default=text("'personal'"),
+        index=True,
     )
     official_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     official_role: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    ward: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    ward: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
     # 'crowd' | 'sourced' — always labeled per PRD §5
     source_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     source_citation: Mapped[str | None] = mapped_column(String, nullable=True)

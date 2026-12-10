@@ -4,6 +4,7 @@ from app.models.evidence import Evidence, EvidenceType
 from app.models.vote import Vote, VoteChoice
 from app.models.verdict_history import VerdictHistory
 from app.models.reputation import ReputationEvent, ReputationReason
+from app.models.milestone import Milestone, MilestoneStatus
 from app.models.notification import Notification, NotificationType
 from app.models.report import Report
 from app.models.saved import SavedCommitment
@@ -32,6 +33,8 @@ __all__ = [
     "VoteChoice",
     "ReputationEvent",
     "ReputationReason",
+    "Milestone",
+    "MilestoneStatus",
     "Notification",
     "NotificationType",
     "Report",

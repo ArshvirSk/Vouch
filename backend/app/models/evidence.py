@@ -1,7 +1,7 @@
 import uuid
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import String, ForeignKey, text, Enum
+from sqlalchemy import String, ForeignKey, text, Enum, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
@@ -18,6 +18,9 @@ class Evidence(Base):
     """Evidence table — TRD §3."""
 
     __tablename__ = "evidence"
+    __table_args__ = (
+        Index("ix_evidence_commitment_phase", "commitment_id", "phase"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True,

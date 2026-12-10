@@ -8,7 +8,7 @@ commitment's jurors (or a moderator) can update as evidence arrives.
 import uuid
 import enum
 from datetime import datetime
-from sqlalchemy import String, ForeignKey, text, Enum, DateTime, Float
+from sqlalchemy import String, ForeignKey, text, Enum, DateTime, Float, Index
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +24,10 @@ class MilestoneStatus(str, enum.Enum):
 
 class Milestone(Base):
     __tablename__ = "milestones"
+    __table_args__ = (
+        Index("ix_milestones_commitment", "commitment_id"),
+        Index("ix_milestones_target_date", "target_date"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4

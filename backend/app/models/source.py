@@ -10,7 +10,7 @@
 import uuid
 import enum
 from datetime import datetime
-from sqlalchemy import String, ForeignKey, text, Enum, DateTime, Float, Boolean
+from sqlalchemy import String, ForeignKey, text, Enum, DateTime, Float, Boolean, Index
 from sqlalchemy.dialects.postgresql import UUID as PGUUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -46,6 +46,9 @@ class ContradictionStatus(str, enum.Enum):
 
 class SourceDocument(Base):
     __tablename__ = "source_documents"
+    __table_args__ = (
+        Index("ix_source_documents_created", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -62,6 +65,7 @@ class SourceDocument(Base):
         Enum(SourceStatus, values_callable=lambda obj: [e.value for e in obj]),
         default=SourceStatus.PENDING,
         server_default=text("'pending'"),
+        index=True,
     )
     extraction_cache: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # raw LLM output
     submitted_by_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -89,6 +93,9 @@ class SourceDocument(Base):
 
 class ExtractedCommitment(Base):
     __tablename__ = "extracted_commitments"
+    __table_args__ = (
+        Index("ix_extracted_commitments_source", "source_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -105,6 +112,7 @@ class ExtractedCommitment(Base):
         Enum(ExtractionStatus, values_callable=lambda obj: [e.value for e in obj]),
         default=ExtractionStatus.PENDING,
         server_default=text("'pending'"),
+        index=True,
     )
     commitment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("commitments.id", ondelete="SET NULL"), nullable=True, unique=True
@@ -122,6 +130,9 @@ class ExtractedCommitment(Base):
 
 class ContradictionFlag(Base):
     __tablename__ = "contradiction_flags"
+    __table_args__ = (
+        Index("ix_contradiction_flags_source", "source_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -141,6 +152,7 @@ class ContradictionFlag(Base):
         Enum(ContradictionStatus, values_callable=lambda obj: [e.value for e in obj]),
         default=ContradictionStatus.OPEN,
         server_default=text("'open'"),
+        index=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")

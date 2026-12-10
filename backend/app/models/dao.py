@@ -8,7 +8,7 @@ external (DAO, proposal id) pair unique to make ingestion idempotent.
 import uuid
 import enum
 from datetime import datetime
-from sqlalchemy import String, ForeignKey, text, Enum, DateTime
+from sqlalchemy import String, ForeignKey, text, Enum, DateTime, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,6 +25,8 @@ class DaoProposal(Base):
     __tablename__ = "dao_proposals"
     __table_args__ = (
         # (dao_name, external_id) unique — ingestion is idempotent
+        UniqueConstraint("dao_name", "external_id", name="dao_proposals_dao_name_external_id_key"),
+        Index("ix_dao_proposals_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
