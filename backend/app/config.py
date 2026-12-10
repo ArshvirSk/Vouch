@@ -55,8 +55,9 @@ class Settings(BaseSettings):
     privy_app_id: str = ""
 
     # Gemini LLM for Falsifiability
-    # Supported models: any Gemini model id, e.g. "gemini-2.5-flash"
-    llm_model: str = "gemini-2.5-flash"
+    # Supported models: any Gemini model id. gemini-2.5-flash is closed to
+    # new API accounts, so the default is its current successor.
+    llm_model: str = "gemini-3.5-flash"
     gemini_api_key: str | None = None
     enable_llm_check: bool = False
 
