@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -22,8 +22,10 @@ from app.models.commitment import (
     CommitmentJuror,
     CommitmentStatus,
 )
+from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.vote import Vote
 from app.services.jury_resolution import evaluate_civic_commitment
+from app.services.reputation_service import recompute_reputation
 from app.services.quorum import ensure_quorum
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
@@ -88,6 +90,20 @@ async def _void_open_ballots(
     )
     for invite in invites.scalars().all():
         invite.invite_status = "revoked"
+    # A voided ballot earns and loses no reputation. Juror events for these
+    # commitments are removed (the author event, if any, is kept).
+    for commitment_id in commitment_ids:
+        await db.execute(
+            delete(ReputationEvent).where(
+                ReputationEvent.commitment_id == commitment_id,
+                ReputationEvent.user_id.in_(juror_ids),
+                ReputationEvent.reason.in_([
+                    ReputationReason.JURY_ACCURATE,
+                    ReputationReason.JURY_INACCURATE,
+                    ReputationReason.JURY_STAKE_SLASHED,
+                ]),
+            )
+        )
     return len(votes), commitment_ids
 
 
@@ -265,6 +281,8 @@ async def resolve_bridging_flag(
         )
 
     await db.commit()
+    for juror_id in juror_ids:
+        await recompute_reputation(db, juror_id)
     return {
         "id": str(row.id),
         "action": req.action,

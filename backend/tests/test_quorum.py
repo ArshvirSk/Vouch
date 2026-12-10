@@ -46,9 +46,11 @@ from app.models.commitment import (
     JuryPool,
 )
 from app.models.notification import Notification, NotificationType
+from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.user import User
 from app.routers.jury_invite import InviteResponseRequest, respond_to_invite
 from app.services.quorum import ensure_quorum, quorum_target
+from app.services.reputation_service import recompute_reputation
 
 
 @pytest_asyncio.fixture
@@ -307,4 +309,33 @@ async def test_private_decline_also_goes_through_quorum_recovery(db):
     assert response["quorum"]["action"] == "extended"
     refreshed = await db.get(Commitment, commitment.id)
     assert refreshed.vote_window_extended is True
+
+
+@pytest.mark.asyncio
+async def test_quorum_lost_does_not_penalize_the_author(db):
+    author, commitment = await _seed_commitment(db)
+    author.current_streak = 5
+    db.add(ReputationEvent(
+        user_id=author.id,
+        delta=5.0,
+        reason=ReputationReason.COMMITMENT_KEPT,
+        commitment_id=None,
+    ))
+    commitment.vote_window_extended = True
+    await db.commit()
+
+    before = await recompute_reputation(db, author.id)
+    await ensure_quorum(db, commitment)
+    await db.commit()
+    after = await recompute_reputation(db, author.id)
+
+    assert after == before
+    refreshed = await db.get(User, author.id)
+    assert refreshed.current_streak == 5
+    events = (await db.execute(
+        select(ReputationEvent).where(
+            ReputationEvent.commitment_id == commitment.id
+        )
+    )).scalars().all()
+    assert events == []
 

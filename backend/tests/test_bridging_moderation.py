@@ -46,6 +46,7 @@ from app.models.commitment import (
     CommitmentJuror,
     CommitmentStatus,
 )
+from app.models.reputation import ReputationEvent, ReputationReason
 from app.models.user import User
 from app.models.vote import Vote, VoteChoice
 from app.routers import admin as admin_module
@@ -311,6 +312,34 @@ async def test_resolution_ignores_voided_votes(db):
         )
     )
     assert remaining.scalar_one().id == voided.id
+
+
+@pytest.mark.asyncio
+async def test_voiding_a_ballot_removes_its_juror_reputation(db):
+    mod, voters, _commitment, result = await _seed(db)
+    open_commitment = await _open_commitment_with_vote(db, mod, voters[0])
+    db.add(ReputationEvent(
+        user_id=voters[0].id,
+        delta=2.0,
+        reason=ReputationReason.JURY_ACCURATE,
+        commitment_id=open_commitment.id,
+    ))
+    await db.commit()
+
+    await resolve_bridging_flag(
+        result.id,
+        BridgingFlagDecision(action="confirm_sybil"),
+        db=db,
+        current_user=mod,
+    )
+
+    events = await db.execute(
+        select(ReputationEvent).where(
+            ReputationEvent.commitment_id == open_commitment.id,
+            ReputationEvent.user_id == voters[0].id,
+        )
+    )
+    assert events.scalars().all() == []
 
 
 @pytest.mark.asyncio
