@@ -217,6 +217,41 @@ test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
   console.log("SMOKE_REPORT " + JSON.stringify(report));
 });
 
+const REVIEW_VIEWPORTS = [
+  { name: "1280", width: 1280, height: 900 },
+  { name: "390", width: 390, height: 844 },
+] as const;
+
+test("voided vote and moderation page at 1280 and 390 in en/hi/mr", async ({ browser }) => {
+  test.setTimeout(240_000);
+  for (const viewport of REVIEW_VIEWPORTS) {
+    for (const locale of ["en", "hi", "mr"] as Locale[]) {
+      const context = await contextFor(browser, locale, viewport);
+      const page = await context.newPage();
+      await mockApi(page);
+      const prefix = `review-${viewport.name}-${locale}`;
+
+      await page.goto("/commitment/11111111-1111-4111-8111-111111111111");
+      await expect(page.getByText(COMMITMENT.title).first()).toBeVisible();
+      await expect(page.getByTestId("voided-votes")).toBeVisible();
+      await page.screenshot({
+        path: path.join(SHOTS, `${prefix}-commitment-voided.png`),
+        fullPage: true,
+      });
+
+      await page.goto("/moderation");
+      await expect(
+        page.getByRole("heading", { name: "Moderation" })
+      ).toBeVisible();
+      await page.screenshot({
+        path: path.join(SHOTS, `${prefix}-moderation.png`),
+        fullPage: true,
+      });
+      await context.close();
+    }
+  }
+});
+
 test("flagged bridging verdict shows Verified, under review", async ({ page }) => {
   const id = "11111111-1111-4111-8111-111111111111";
   await mockApi(page);

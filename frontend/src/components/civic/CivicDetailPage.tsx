@@ -217,6 +217,7 @@ function OverviewPanel({
       {voidedVotes > 0 && (
         <div
           className="card"
+          data-testid="voided-votes"
           style={{
             padding: "10px 16px",
             marginBottom: "12px",
