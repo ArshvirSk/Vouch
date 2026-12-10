@@ -22,6 +22,7 @@ from app.models.user import User
 from app.models.vote import Vote
 from app.services.jury_resolution import resolve_commitment
 from app.services.jury_weighting import juror_weight, weighted_pick_without_replacement
+from app.services.quorum import ensure_quorum
 
 router = APIRouter(prefix="/commitments", tags=["jury-invite"])
 
@@ -117,12 +118,23 @@ async def respond_to_invite(
 
     invite.invite_status = req.decision
     invite.responded_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    quorum: dict | None = None
+    if req.decision == "declined":
+        # A decline can drop the jury below quorum. Run the shared recovery
+        # path for private and civic commitments alike.
+        quorum = await ensure_quorum(db, commitment)
     await db.commit()
 
-    if req.decision == "declined" and commitment.status == CommitmentStatus.IN_VERIFICATION:
+    if (
+        req.decision == "declined"
+        and quorum is not None
+        and commitment.status == CommitmentStatus.IN_VERIFICATION
+        and quorum["action"] != "disputed"
+    ):
         await _resolve_if_quorum(db, commitment)
 
-    return {"invite_status": invite.invite_status}
+    return {"invite_status": invite.invite_status, "quorum": quorum}
 
 
 @router.post("/{commitment_id}/jury/invite")

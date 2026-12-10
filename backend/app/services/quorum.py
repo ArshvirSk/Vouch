@@ -1,8 +1,8 @@
-"""Quorum recovery after a seat is voided or revoked.
+"""Quorum recovery after a seat is voided, revoked or declined.
 
 Order of attempts, once per call:
 1. Fill the missing seats from the commitment's jury pool and notify them.
-2. If the pool cannot fill them, extend the voting window once by 72 hours.
+2. If the pool cannot fill them, extend the voting window once.
 3. If the commitment is already extended and still short, resolve it as
    disputed with reason ``quorum_lost``.
 """
@@ -27,15 +27,31 @@ from app.services.jury_weighting import juror_weight, weighted_pick_without_repl
 from app.services.verdict_history import record_snapshot
 
 MIN_QUORUM_SEATS = 3
-EXTENSION_HOURS = 72
+MIN_PRIVATE_SEATS = 2
 ACTIVE_SEAT_STATUSES = ("accepted", "pending")
 
 
-def quorum_target(commitment: Commitment) -> int:
-    """Seats this commitment needs before a verdict can be trusted."""
+async def quorum_target(db: AsyncSession, commitment: Commitment) -> int:
+    """Seats this commitment needs before a verdict can be trusted.
+
+    Public juries use their declared pool size. A private jury keeps the size
+    it was created with: the live seats plus declined seats, minus invites
+    that only exist as replacements.
+    """
     if commitment.jury_pool_size:
         return max(MIN_QUORUM_SEATS, int(commitment.jury_pool_size))
-    return MIN_QUORUM_SEATS
+    result = await db.execute(
+        select(func.count())
+        .select_from(CommitmentJuror)
+        .where(
+            CommitmentJuror.commitment_id == commitment.id,
+            CommitmentJuror.invite_status != "revoked",
+        )
+    )
+    return max(
+        MIN_PRIVATE_SEATS,
+        (result.scalar() or 0) - (commitment.replacement_count or 0),
+    )
 
 
 async def seated_count(db: AsyncSession, commitment_id: uuid.UUID) -> int:
@@ -121,7 +137,7 @@ async def _draw_from_pool(
 
 async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
     """Restore quorum or resolve the commitment. Caller commits."""
-    target = quorum_target(commitment)
+    target = await quorum_target(db, commitment)
     seats = await seated_count(db, commitment.id)
     if seats >= target:
         return {
@@ -142,10 +158,19 @@ async def ensure_quorum(db: AsyncSession, commitment: Commitment) -> dict:
             "target": target,
         }
 
+    if commitment.status != CommitmentStatus.IN_VERIFICATION:
+        return {
+            "commitment_id": str(commitment.id),
+            "action": "awaiting_verification",
+            "added": added,
+            "seats": seats,
+            "target": target,
+        }
+
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if not commitment.vote_window_extended:
         commitment.vote_window_extended = True
-        commitment.voting_ends_at = now + timedelta(hours=EXTENSION_HOURS)
+        commitment.voting_ends_at = now + timedelta(hours=72)
         return {
             "commitment_id": str(commitment.id),
             "action": "extended",

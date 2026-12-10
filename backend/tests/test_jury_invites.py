@@ -168,7 +168,7 @@ async def test_decline_allows_replacement_invite(db, seeded):
 
 
 @pytest.mark.asyncio
-async def test_civic_replacement_comes_from_the_system_pool(db, seeded):
+async def test_civic_decline_refills_from_the_system_pool(db, seeded):
     d = seeded
     civic = Commitment(
         author_id=d["author"].id,
@@ -192,12 +192,20 @@ async def test_civic_replacement_comes_from_the_system_pool(db, seeded):
     ])
     await db.commit()
 
-    await jury_invite.respond_to_invite(
+    response = await jury_invite.respond_to_invite(
         civic.id,
         jury_invite.InviteResponseRequest(decision="declined"),
         db=db,
         current_user=d["j1"],
     )
+    # The decline now runs the shared quorum path, which seats the pool
+    # member before the author has to act.
+    assert response["quorum"]["added"] == 1
+    replacement = await jury_invite.get_invite(
+        civic.id, db=db, current_user=d["outsider"]
+    )
+    assert replacement["invite_status"] == "pending"
+
     with pytest.raises(HTTPException) as exc:
         await jury_invite.invite_replacement(
             civic.id,
@@ -207,19 +215,6 @@ async def test_civic_replacement_comes_from_the_system_pool(db, seeded):
         )
     assert exc.value.status_code == 400
     assert "system jury pool" in exc.value.detail
-
-    result = await jury_invite.invite_replacement(
-        civic.id,
-        jury_invite.ReplacementInviteRequest(),
-        db=db,
-        current_user=d["author"],
-    )
-    assert result["status"] == "invited"
-    assert result["source"] == "pool"
-    assert result["handle"] == d["outsider"].handle
-
-    refreshed = await db.get(Commitment, civic.id)
-    assert refreshed.replacement_count == 1
 
 
 @pytest.mark.asyncio

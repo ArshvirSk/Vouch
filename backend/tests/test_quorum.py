@@ -1,4 +1,4 @@
-"""Quorum recovery after a seat is voided (SQLite)."""
+"""Quorum recovery after a seat is voided or revoked (SQLite)."""
 
 from __future__ import annotations
 
@@ -46,7 +46,8 @@ from app.models.commitment import (
 )
 from app.models.notification import Notification, NotificationType
 from app.models.user import User
-from app.services.quorum import EXTENSION_HOURS, ensure_quorum, quorum_target
+from app.routers.jury_invite import InviteResponseRequest, respond_to_invite
+from app.services.quorum import ensure_quorum, quorum_target
 
 
 @pytest_asyncio.fixture
@@ -71,7 +72,14 @@ def _user(ward: str | None = None) -> User:
     )
 
 
-async def _seed_commitment(db, *, public: bool = True, target: int = 3):
+async def _seed_commitment(
+    db,
+    *,
+    public: bool = True,
+    target: int | None = 3,
+    accepted: int | None = None,
+    category: str = "civic",
+):
     author = _user()
     db.add(author)
     await db.flush()
@@ -82,15 +90,16 @@ async def _seed_commitment(db, *, public: bool = True, target: int = 3):
         deadline=datetime.now(timezone.utc) + timedelta(days=10),
         content_hash=f"hash-{uuid.uuid4()}",
         status=CommitmentStatus.IN_VERIFICATION,
-        category="civic",
+        category=category,
         is_public=public,
         jury_pool_size=target,
-        ward="Ward 1",
+        ward="Ward 1" if category == "civic" else None,
     )
     db.add(commitment)
     await db.flush()
-    for _ in range(target - 1):
-        juror = _user(ward="Ward 1")
+    seats = accepted if accepted is not None else (target or 2) - 1
+    for _ in range(seats):
+        juror = _user(ward=commitment.ward)
         db.add(juror)
         await db.flush()
         db.add(CommitmentJuror(
@@ -102,13 +111,28 @@ async def _seed_commitment(db, *, public: bool = True, target: int = 3):
     return author, commitment
 
 
+async def _pending_invite(db, commitment):
+    juror = _user(ward=commitment.ward)
+    db.add(juror)
+    await db.flush()
+    db.add(CommitmentJuror(
+        commitment_id=commitment.id,
+        juror_id=juror.id,
+        invite_status="pending",
+    ))
+    await db.commit()
+    return juror
+
+
 @pytest.mark.asyncio
 async def test_quorum_target_uses_pool_size_with_a_floor_of_three(db):
-    _, commitment = await _seed_commitment(db, target=5)
-    assert quorum_target(commitment) == 5
+    _, public_commitment = await _seed_commitment(db, target=5)
+    assert await quorum_target(db, public_commitment) == 5
 
-    commitment.jury_pool_size = None
-    assert quorum_target(commitment) == 3
+    _, private_commitment = await _seed_commitment(
+        db, public=False, target=None, accepted=2, category="personal"
+    )
+    assert await quorum_target(db, private_commitment) == 2
 
 
 @pytest.mark.asyncio
@@ -152,9 +176,7 @@ async def test_empty_pool_extends_the_voting_window_once(db):
     refreshed = await db.get(Commitment, commitment.id)
     assert refreshed.vote_window_extended is True
     assert refreshed.voting_ends_at is not None
-    expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(
-        hours=EXTENSION_HOURS
-    )
+    expected = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=72)
     assert abs((refreshed.voting_ends_at - expected).total_seconds()) < 60
     assert refreshed.status == CommitmentStatus.IN_VERIFICATION
 
@@ -179,3 +201,97 @@ async def test_still_short_after_the_extension_resolves_as_disputed(db):
     row = stored.scalar_one()
     assert row.verdict == "disputed"
     assert row.reason == "quorum_lost"
+
+
+@pytest.mark.asyncio
+async def test_decline_with_a_replacement_available_refills(db):
+    _, commitment = await _seed_commitment(db)
+    decliner = await _pending_invite(db, commitment)
+    candidate = _user(ward="Ward 1")
+    db.add(candidate)
+    await db.flush()
+    db.add(JuryPool(commitment_id=commitment.id, user_id=candidate.id))
+    await db.commit()
+
+    response = await respond_to_invite(
+        commitment.id,
+        InviteResponseRequest(decision="declined"),
+        db=db,
+        current_user=decliner,
+    )
+
+    assert response["invite_status"] == "declined"
+    assert response["quorum"]["action"] == "refilled"
+    assert response["quorum"]["added"] == 1
+    replacement = await db.execute(
+        select(CommitmentJuror).where(
+            CommitmentJuror.commitment_id == commitment.id,
+            CommitmentJuror.juror_id == candidate.id,
+        )
+    )
+    assert replacement.scalar_one().invite_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_decline_with_the_single_replacement_used_extends(db):
+    _, commitment = await _seed_commitment(db)
+    commitment.replacement_count = 1
+    decliner = await _pending_invite(db, commitment)
+    await db.commit()
+
+    response = await respond_to_invite(
+        commitment.id,
+        InviteResponseRequest(decision="declined"),
+        db=db,
+        current_user=decliner,
+    )
+
+    assert response["quorum"]["action"] == "extended"
+    refreshed = await db.get(Commitment, commitment.id)
+    assert refreshed.vote_window_extended is True
+    assert refreshed.voting_ends_at is not None
+
+
+@pytest.mark.asyncio
+async def test_decline_after_extension_ends_in_quorum_lost(db):
+    _, commitment = await _seed_commitment(db)
+    commitment.vote_window_extended = True
+    decliner = await _pending_invite(db, commitment)
+    await db.commit()
+
+    response = await respond_to_invite(
+        commitment.id,
+        InviteResponseRequest(decision="declined"),
+        db=db,
+        current_user=decliner,
+    )
+
+    assert response["quorum"]["action"] == "disputed"
+    assert response["quorum"]["reason"] == "quorum_lost"
+    refreshed = await db.get(Commitment, commitment.id)
+    assert refreshed.status == CommitmentStatus.DISPUTED
+
+
+@pytest.mark.asyncio
+async def test_private_decline_also_goes_through_quorum_recovery(db):
+    _, commitment = await _seed_commitment(
+        db,
+        public=False,
+        target=None,
+        accepted=1,
+        category="personal",
+    )
+    decliner = await _pending_invite(db, commitment)
+
+    response = await respond_to_invite(
+        commitment.id,
+        InviteResponseRequest(decision="declined"),
+        db=db,
+        current_user=decliner,
+    )
+
+    # A private jury has no pool, so the next step is the one-time extension.
+    assert response["quorum"]["action"] == "extended"
+    refreshed = await db.get(Commitment, commitment.id)
+    assert refreshed.vote_window_extended is True
+
