@@ -17,9 +17,17 @@ from app.config import get_settings
 from app.database import get_db
 from app.auth import get_current_user
 from app.models.user import User
-from app.models.commitment import Commitment, CommitmentJuror, CommitmentStatus, CommitmentCategory
+from app.models.commitment import (
+    Commitment,
+    CommitmentCategory,
+    CommitmentJuror,
+    CommitmentStatus,
+    JuryPool,
+)
+from app.models.bridging import BridgingResult
 from app.models.evidence import Evidence
 from app.models.vote import Vote
+from app.services.quorum import _draw_from_pool, quorum_target
 from app.schemas import (
     CommitmentCreate,
     CommitmentResponse,
@@ -241,40 +249,108 @@ async def appeal_commitment(
             detail="This verdict has already been appealed once",
         )
 
-    juror_ids = list((await db.execute(
-        select(CommitmentJuror.juror_id).where(
-            CommitmentJuror.commitment_id == commitment.id
+    failed_quorum = (await db.execute(
+        select(BridgingResult)
+        .where(
+            BridgingResult.commitment_id == commitment.id,
+            BridgingResult.reason == "quorum_lost",
         )
-    )).scalars().all())
-    if not juror_ids:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="There are no seated jurors to hear an appeal",
-        )
-
-    # Clear the old ballots so the seated jurors can vote again.
-    await db.execute(delete(Vote).where(Vote.commitment_id == commitment.id))
+        .order_by(BridgingResult.created_at.desc())
+        .limit(1)
+    )).scalar_one_or_none()
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    if failed_quorum is not None:
+        # The old jury could not reach quorum, so it cannot hear the appeal.
+        # Draw a fresh jury from the pool, never the lost seats.
+        target = await quorum_target(db, commitment)
+        seats = (await db.execute(
+            select(CommitmentJuror).where(
+                CommitmentJuror.commitment_id == commitment.id
+            )
+        )).scalars().all()
+        seated_ids = {seat.juror_id for seat in seats}
+        pool_rows = (await db.execute(
+            select(JuryPool, User)
+            .join(User, User.id == JuryPool.user_id)
+            .where(JuryPool.commitment_id == commitment.id)
+        )).all()
+        eligible = [
+            (entry, user)
+            for entry, user in pool_rows
+            if user.id not in seated_ids
+            and user.id != commitment.author_id
+            and not user.is_suspended
+            and not user.bridging_excluded
+        ]
+        if commitment.category == CommitmentCategory.CIVIC and commitment.ward:
+            wanted = commitment.ward.strip().lower()
+            eligible = [
+                (entry, user)
+                for entry, user in eligible
+                if user.ward and user.ward.strip().lower() == wanted
+            ]
+        if len(eligible) < target:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The jury pool is too small to seat a fresh jury: "
+                    f"need {target}, {len(eligible)} eligible"
+                ),
+            )
+
+        for seat in seats:
+            seat.invite_status = "revoked"
+        # Keep old ballots for the audit trail; they must not count.
+        old_votes = (await db.execute(
+            select(Vote).where(
+                Vote.commitment_id == commitment.id,
+                Vote.voided_at.is_(None),
+            )
+        )).scalars().all()
+        for old_vote in old_votes:
+            old_vote.voided_at = now
+            old_vote.void_reason = "appeal_after_quorum_lost"
+        await db.flush()
+        await _draw_from_pool(db, commitment, target)
+    else:
+        juror_ids = list((await db.execute(
+            select(CommitmentJuror.juror_id).where(
+                CommitmentJuror.commitment_id == commitment.id
+            )
+        )).scalars().all())
+        if not juror_ids:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="There are no seated jurors to hear an appeal",
+            )
+
+        # Clear the old ballots so the seated jurors can vote again.
+        await db.execute(delete(Vote).where(Vote.commitment_id == commitment.id))
+
+        from app.models.notification import Notification, NotificationType
+        for juror_id in juror_ids:
+            db.add(Notification(
+                user_id=juror_id,
+                type=NotificationType.VOTE_OPEN,
+                message=(
+                    f"A disputed verdict on '{commitment.title}' was appealed. "
+                    "Re-vote within the new 72-hour window."
+                ),
+                link=f"/commitment/{commitment.id}",
+            ))
+
     commitment.status = CommitmentStatus.IN_VERIFICATION
     commitment.resolved_at = None
     commitment.voting_ends_at = now + timedelta(hours=get_settings().vote_window_hours)
     commitment.appeal_count += 1
     commitment.appeal_reason = req.reason.strip()
 
-    from app.models.notification import Notification, NotificationType
-    for juror_id in juror_ids:
-        db.add(Notification(
-            user_id=juror_id,
-            type=NotificationType.VOTE_OPEN,
-            message=(
-                f"A disputed verdict on '{commitment.title}' was appealed. "
-                "Re-vote within the new 72-hour window."
-            ),
-            link=f"/commitment/{commitment.id}",
-        ))
-
     await db.commit()
+    # Reload the selectin relationships before serializing; the seat and vote
+    # rows changed in this request.
+    await db.refresh(commitment)
 
     response = commitment_to_response(commitment)
     response.vote_count = 0
