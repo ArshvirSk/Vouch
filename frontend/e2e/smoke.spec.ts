@@ -81,6 +81,62 @@ async function mockApi(page: Page) {
   });
 }
 
+async function moderatorContext(
+  browser: import("@playwright/test").Browser,
+  locale: Locale,
+  viewport: { width: number; height: number }
+) {
+  const context = await contextFor(browser, locale, viewport);
+  await context.addInitScript(() => {
+    localStorage.setItem(
+      "vouch_e2e_user",
+      JSON.stringify({
+        id: "99999999-9999-4999-8999-999999999999",
+        handle: "mod_reviewer",
+        token: "e2e-moderator-token",
+      })
+    );
+  });
+  return context;
+}
+
+/** Report clipped or horizontally overflowing content, without tap-target rules. */
+async function checkOverflow(page: Page, label: string) {
+  const issues = await page.evaluate(() => {
+    const found: string[] = [];
+    const viewportWidth = window.innerWidth;
+    if (document.documentElement.scrollWidth > viewportWidth + 1) {
+      found.push(
+        `page horizontal scroll: ${document.documentElement.scrollWidth}px > ${viewportWidth}px`
+      );
+    }
+    for (const element of Array.from(document.querySelectorAll("body *"))) {
+      const node = element as HTMLElement;
+      const style = window.getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      if (node.clientWidth === 0 || node.clientHeight === 0) continue;
+      if (node.closest("[aria-hidden='true']")) continue;
+      const text = (node.textContent || "").trim().replace(/\s+/g, " ");
+      if (!text) continue;
+      const clippedX =
+        node.scrollWidth > node.clientWidth + 1 &&
+        (style.overflowX === "hidden" || style.overflowX === "clip");
+      if (clippedX) {
+        found.push(`clipped ${node.tagName}: ${text.slice(0, 60)}`);
+      }
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.right > viewportWidth + 1) {
+        found.push(
+          `overflow ${node.tagName}.${node.className || "-"}: right=${Math.round(rect.right)}`
+        );
+      }
+    }
+    return Array.from(new Set(found)).slice(0, 30);
+  });
+  console.log(`OVERFLOW ${label}: ${JSON.stringify(issues)}`);
+  return issues;
+}
+
 async function checkLayout(page: Page, label: string) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(100);
@@ -250,6 +306,52 @@ test("voided vote and moderation page at 1280 and 390 in en/hi/mr", async ({ bro
       await context.close();
     }
   }
+});
+
+const MODERATOR_VIEWPORTS = [
+  { name: "mod-1280", width: 1280, height: 900 },
+  { name: "mod-390", width: 390, height: 844 },
+] as const;
+
+test("moderator session shows metrics and flag controls at 1280 and 390", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const report: Record<string, string[]> = {};
+
+  for (const viewport of MODERATOR_VIEWPORTS) {
+    for (const locale of ["en", "hi", "mr"] as Locale[]) {
+      const context = await moderatorContext(browser, locale, viewport);
+      const page = await context.newPage();
+      await mockApi(page);
+      const prefix = `${viewport.name}-${locale}`;
+
+      await page.goto("/moderation");
+      await expect(page.getByText("Bridging metrics")).toBeVisible();
+      await expect(page.getByText("Civic verdicts:")).toBeVisible();
+      await page.getByRole("button", { name: /^Reports \(/ }).click();
+      await expect(page.getByRole("button", { name: "Clear flag" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Confirm sybil" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Suspend accounts" })
+      ).toBeVisible();
+      // The fixed bottom nav is hidden for the capture only, so the whole
+      // action row is visible; the real page keeps it.
+      await page.addStyleTag({ content: ".mobile-nav { display: none !important; }" });
+      await page.waitForTimeout(100);
+      await page.screenshot({
+        path: path.join(SHOTS, `${prefix}-moderation-moderator.png`),
+        fullPage: true,
+      });
+      report[prefix] = await checkOverflow(page, `${prefix}-moderation`);
+      await context.close();
+    }
+  }
+
+  fs.writeFileSync(
+    path.join(SHOTS, "moderation-overflow-report.json"),
+    JSON.stringify(report, null, 2)
+  );
+  const all = Object.values(report).flat();
+  expect(all, "moderation overflow").toEqual([]);
 });
 
 test("flagged bridging verdict shows Verified, under review", async ({ page }) => {

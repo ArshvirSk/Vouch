@@ -82,7 +82,7 @@ export default function ModerationPage() {
   };
 
   return (
-    <div className="shell-content">
+    <div className="shell-content" style={{ paddingBottom: "96px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
         <ShieldCheck size={26} style={{ color: "var(--accent-primary)" }} />
         <h1 style={{ fontSize: "var(--font-display)", fontWeight: 700, margin: 0 }}>

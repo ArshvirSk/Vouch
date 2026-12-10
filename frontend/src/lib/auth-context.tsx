@@ -18,6 +18,15 @@ interface AuthContextType {
   loading: boolean;
 }
 
+/**
+ * Playwright-only session hook. It is compiled in only when the build sets
+ * NEXT_PUBLIC_E2E_AUTH=true and it never grants server access: the API still
+ * checks the token it carries.
+ */
+const E2E_AUTH = process.env.NEXT_PUBLIC_E2E_AUTH === "true";
+
+export const E2E_MODERATOR_KEY = "vouch_e2e_user";
+
 const AuthContext = createContext<AuthContextType>({
   user: null,
   login: () => {},
@@ -31,6 +40,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+
+  // The Playwright moderator fixture seeds a user here instead of running a
+  // real Privy login.
+  useEffect(() => {
+    if (!E2E_AUTH) return;
+    const raw = localStorage.getItem(E2E_MODERATOR_KEY);
+    if (raw) {
+      try {
+        setUser(JSON.parse(raw) as AuthUser);
+      } catch {
+        setUser(null);
+      }
+    }
+    setLoading(false);
+  }, []);
 
   // Resolve the JWT at request time via Privy (which refreshes expired tokens
   // on demand) instead of caching one in localStorage. Also clears any legacy
@@ -48,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     async function sync() {
+      if (E2E_AUTH) return;
       if (!ready) return;
 
       if (authenticated && privyUser && !syncing) {
