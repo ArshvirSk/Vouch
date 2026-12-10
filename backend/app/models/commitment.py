@@ -34,6 +34,8 @@ class CommitmentStatus(str, enum.Enum):
     BROKEN = "broken"
     DISPUTED = "disputed"
     EXPIRED = "expired"
+    # Appeal after a quorum collapse whose pool cannot seat a fresh jury yet.
+    WAITING_FOR_JURORS = "waiting_for_jurors"
 
 
 class CommitmentCategory(str, enum.Enum):
@@ -100,6 +102,11 @@ class Commitment(Base):
     # Set when a lost quorum already earned its one 72-hour extension.
     vote_window_extended: Mapped[bool] = mapped_column(
         default=False, server_default=text("false")
+    )
+    # When a quorum-lost appeal went into waiting_for_jurors. A moderator may
+    # resolve it by hand seven days later.
+    waiting_for_jurors_since: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
     )
     onchain_tx_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     is_public: Mapped[bool] = mapped_column(default=False, server_default="false")

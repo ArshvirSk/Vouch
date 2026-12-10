@@ -72,10 +72,10 @@ async def seated_count(db: AsyncSession, commitment_id: uuid.UUID) -> int:
     return result.scalar() or 0
 
 
-async def _draw_from_pool(
-    db: AsyncSession, commitment: Commitment, need: int
-) -> int:
-    """Add up to ``need`` pool members as pending jurors. Returns the count."""
+async def eligible_pool_rows(
+    db: AsyncSession, commitment: Commitment
+) -> list[tuple[JuryPool, User]]:
+    """Pool members who may take a seat: never seated before, eligible."""
     pool_rows = list((await db.execute(
         select(JuryPool, User)
         .join(User, User.id == JuryPool.user_id)
@@ -94,6 +94,7 @@ async def _draw_from_pool(
         (entry, user)
         for entry, user in pool_rows
         if user.id not in invited
+        and user.id != commitment.author_id
         and not user.is_suspended
         and not user.bridging_excluded
     ]
@@ -104,6 +105,14 @@ async def _draw_from_pool(
             for entry, user in pool_rows
             if user.ward and user.ward.strip().lower() == wanted
         ]
+    return pool_rows
+
+
+async def _draw_from_pool(
+    db: AsyncSession, commitment: Commitment, need: int
+) -> int:
+    """Add up to ``need`` pool members as pending jurors. Returns the count."""
+    pool_rows = await eligible_pool_rows(db, commitment)
     if not pool_rows:
         return 0
 

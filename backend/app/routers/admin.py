@@ -5,7 +5,7 @@ and seeding test data for the complete lifecycle flow.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -27,6 +27,7 @@ from app.models.vote import Vote
 from app.services.jury_resolution import evaluate_civic_commitment
 from app.services.reputation_service import recompute_reputation
 from app.services.quorum import ensure_quorum
+from app.services.verdict_history import record_snapshot
 from app.jobs.deadline_checker import check_deadlines
 from app.jobs.reputation_recompute import run_reputation_recompute
 from app.tasks.anchor import anchor_pending_commitments
@@ -309,5 +310,57 @@ async def resolve_bridging_flag(
         "voided_open_ballots": voided_ballots,
         "quorum": quorum,
         "reevaluated_commitments": reevaluated,
+    }
+
+
+WAITING_RESOLVE_DAYS = 7
+
+
+@router.post("/commitments/{commitment_id}/resolve-waiting")
+async def resolve_waiting_commitment(
+    commitment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_moderator),
+):
+    """Resolve an appeal that has waited seven days for enough jurors.
+
+    The commitment goes to disputed with reason ``waiting_for_jurors_timeout``.
+    No reputation event is written, so the author is not penalized.
+    """
+    commitment = await db.get(Commitment, commitment_id)
+    if commitment is None:
+        raise HTTPException(status_code=404, detail="Commitment not found")
+    if commitment.status != CommitmentStatus.WAITING_FOR_JURORS:
+        raise HTTPException(
+            status_code=409,
+            detail="Commitment is not waiting for jurors",
+        )
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    since = commitment.waiting_for_jurors_since
+    if since is None or since > now - timedelta(days=WAITING_RESOLVE_DAYS):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This appeal can be resolved by hand only after "
+                f"{WAITING_RESOLVE_DAYS} days of waiting for jurors"
+            ),
+        )
+
+    commitment.status = CommitmentStatus.DISPUTED
+    commitment.resolved_at = now
+    commitment.waiting_for_jurors_since = None
+    commitment.voting_ends_at = None
+    await record_snapshot(
+        db,
+        commitment.id,
+        event_label="Jury verdict: disputed (waiting_for_jurors_timeout)",
+        event_type="status",
+    )
+    await db.commit()
+    return {
+        "id": str(commitment.id),
+        "status": commitment.status.value,
+        "reason": "waiting_for_jurors_timeout",
     }
 

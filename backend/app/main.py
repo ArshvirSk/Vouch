@@ -12,6 +12,7 @@ from app.routers import commitments, evidence, votes, users, admin, notification
 from app.jobs.deadline_worker import process_deadlines
 from app.tasks.anchor import anchor_pending_commitments
 from app.tasks.jury_selection import select_public_juries
+from app.tasks.appeals import retry_waiting_appeals
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.services.notification_delivery import deliver_pending_notifications
@@ -45,6 +46,9 @@ async def lifespan(app: FastAPI):
 
     scheduler.add_job(process_deadlines, "interval", minutes=5, id="deadline_worker")
     scheduler.add_job(select_public_juries, "interval", minutes=15, id="jury_selection")
+    scheduler.add_job(
+        retry_waiting_appeals, "interval", minutes=15, id="waiting_appeals"
+    )
     scheduler.add_job(anchor_pending_commitments, "interval", minutes=60, id="anchor_batch")
     scheduler.add_job(anchor_reputations, "interval", minutes=60, id="anchor_reputation")
     scheduler.add_job(scheduled_check_milestones, "interval", minutes=30, id="milestone_check")
@@ -54,6 +58,7 @@ async def lifespan(app: FastAPI):
     scheduler.start()
     logger.info("Deadline scheduler started (every 5 minutes)")
     logger.info("Jury selection scheduler started (every 15 minutes)")
+    logger.info("Waiting-appeal retry scheduler started (every 15 minutes)")
     logger.info("Batch anchoring scheduler started (every 60 minutes)")
     logger.info("Reputation anchoring scheduler started (every 60 minutes)")
     logger.info("Notification delivery scheduler started (every 2 minutes)")

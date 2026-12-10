@@ -27,7 +27,7 @@ from app.models.commitment import (
 from app.models.bridging import BridgingResult
 from app.models.evidence import Evidence
 from app.models.vote import Vote
-from app.services.quorum import _draw_from_pool, quorum_target
+from app.services.quorum import _draw_from_pool, eligible_pool_rows, quorum_target
 from app.schemas import (
     CommitmentCreate,
     CommitmentResponse,
@@ -260,6 +260,7 @@ async def appeal_commitment(
     )).scalar_one_or_none()
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+    waiting_for_jurors = False
 
     if failed_quorum is not None:
         # The old jury could not reach quorum, so it cannot hear the appeal.
@@ -270,35 +271,7 @@ async def appeal_commitment(
                 CommitmentJuror.commitment_id == commitment.id
             )
         )).scalars().all()
-        seated_ids = {seat.juror_id for seat in seats}
-        pool_rows = (await db.execute(
-            select(JuryPool, User)
-            .join(User, User.id == JuryPool.user_id)
-            .where(JuryPool.commitment_id == commitment.id)
-        )).all()
-        eligible = [
-            (entry, user)
-            for entry, user in pool_rows
-            if user.id not in seated_ids
-            and user.id != commitment.author_id
-            and not user.is_suspended
-            and not user.bridging_excluded
-        ]
-        if commitment.category == CommitmentCategory.CIVIC and commitment.ward:
-            wanted = commitment.ward.strip().lower()
-            eligible = [
-                (entry, user)
-                for entry, user in eligible
-                if user.ward and user.ward.strip().lower() == wanted
-            ]
-        if len(eligible) < target:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "The jury pool is too small to seat a fresh jury: "
-                    f"need {target}, {len(eligible)} eligible"
-                ),
-            )
+        eligible = await eligible_pool_rows(db, commitment)
 
         for seat in seats:
             seat.invite_status = "revoked"
@@ -313,7 +286,25 @@ async def appeal_commitment(
             old_vote.voided_at = now
             old_vote.void_reason = "appeal_after_quorum_lost"
         await db.flush()
-        await _draw_from_pool(db, commitment, target)
+
+        if len(eligible) < target:
+            # Nothing to seat yet. Wait for the pool to grow and let the
+            # scheduler retry; a moderator may resolve it after seven days.
+            waiting_for_jurors = True
+            from app.models.notification import Notification, NotificationType
+            db.add(Notification(
+                user_id=commitment.author_id,
+                type=NotificationType.VOTE_OPEN,
+                message=(
+                    f"The appeal for '{commitment.title}' is waiting for "
+                    f"jurors: the pool needs {target} eligible members and "
+                    f"has {len(eligible)}. New jurors are retried every "
+                    "15 minutes."
+                ),
+                link=f"/commitment/{commitment.id}",
+            ))
+        else:
+            await _draw_from_pool(db, commitment, target)
     else:
         juror_ids = list((await db.execute(
             select(CommitmentJuror.juror_id).where(
@@ -341,9 +332,18 @@ async def appeal_commitment(
                 link=f"/commitment/{commitment.id}",
             ))
 
-    commitment.status = CommitmentStatus.IN_VERIFICATION
+    commitment.status = (
+        CommitmentStatus.WAITING_FOR_JURORS
+        if waiting_for_jurors
+        else CommitmentStatus.IN_VERIFICATION
+    )
     commitment.resolved_at = None
-    commitment.voting_ends_at = now + timedelta(hours=get_settings().vote_window_hours)
+    commitment.waiting_for_jurors_since = now if waiting_for_jurors else None
+    commitment.voting_ends_at = (
+        None
+        if waiting_for_jurors
+        else now + timedelta(hours=get_settings().vote_window_hours)
+    )
     commitment.appeal_count += 1
     commitment.appeal_reason = req.reason.strip()
 

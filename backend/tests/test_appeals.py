@@ -45,9 +45,12 @@ from app.models.commitment import (
     CommitmentStatus,
     JuryPool,
 )
+from app.models.notification import Notification, NotificationType
 from app.models.user import User
 from app.models.vote import Vote, VoteChoice
+from app.routers.admin import resolve_waiting_commitment
 from app.routers.commitments import AppealRequest, appeal_commitment
+from app.tasks.appeals import retry_waiting_appeals
 
 
 @pytest_asyncio.fixture
@@ -160,25 +163,133 @@ async def test_appeal_after_quorum_lost_draws_a_fresh_jury(db):
 
 
 @pytest.mark.asyncio
-async def test_appeal_after_quorum_lost_rejects_a_small_pool(db):
+async def test_appeal_after_quorum_lost_waits_for_a_small_pool(db):
     author, commitment, _lost = await _seed(db, pool_members=2)
 
-    with pytest.raises(HTTPException) as exc:
-        await appeal_commitment(
-            commitment.id,
-            AppealRequest(reason="Please hear this again with new residents"),
-            db=db,
-            current_user=author,
-        )
+    response = await appeal_commitment(
+        commitment.id,
+        AppealRequest(reason="Please hear this again with new residents"),
+        db=db,
+        current_user=author,
+    )
 
-    assert exc.value.status_code == 409
-    assert "pool is too small" in exc.value.detail
+    assert response.status == "waiting_for_jurors"
     refreshed = await db.get(Commitment, commitment.id)
-    assert refreshed.status == CommitmentStatus.DISPUTED
-    assert refreshed.appeal_count == 0
+    assert refreshed.status == CommitmentStatus.WAITING_FOR_JURORS
+    assert refreshed.appeal_count == 1
+    assert refreshed.waiting_for_jurors_since is not None
+    assert refreshed.voting_ends_at is None
     seats = (await db.execute(
         select(CommitmentJuror).where(
             CommitmentJuror.commitment_id == commitment.id
         )
     )).scalars().all()
     assert all(seat.invite_status == "revoked" for seat in seats)
+
+    note = await db.execute(
+        select(Notification).where(
+            Notification.user_id == author.id,
+            Notification.type == NotificationType.VOTE_OPEN,
+        )
+    )
+    assert "waiting for jurors" in note.scalars().first().message
+
+
+async def _add_pool_member(db, commitment):
+    member = _user()
+    db.add(member)
+    await db.flush()
+    db.add(JuryPool(commitment_id=commitment.id, user_id=member.id))
+    await db.commit()
+    return member
+
+
+@pytest.mark.asyncio
+async def test_waiting_appeal_is_seated_when_the_pool_grows(db):
+    author, commitment, _lost = await _seed(db, pool_members=2)
+    await appeal_commitment(
+        commitment.id,
+        AppealRequest(reason="Please hear this again with new residents"),
+        db=db,
+        current_user=author,
+    )
+    await _add_pool_member(db, commitment)
+
+    result = await retry_waiting_appeals(db)
+
+    assert result == {"seated": 1, "still_waiting": 0}
+    refreshed = await db.get(Commitment, commitment.id)
+    assert refreshed.status == CommitmentStatus.IN_VERIFICATION
+    assert refreshed.waiting_for_jurors_since is None
+    assert refreshed.voting_ends_at is not None
+    seats = (await db.execute(
+        select(CommitmentJuror).where(
+            CommitmentJuror.commitment_id == commitment.id,
+            CommitmentJuror.invite_status == "pending",
+        )
+    )).scalars().all()
+    assert len(seats) == 3
+
+    notes = (await db.execute(
+        select(Notification).where(
+            Notification.user_id == author.id,
+            Notification.type == NotificationType.VOTE_OPEN,
+        )
+    )).scalars().all()
+    assert any("is seated" in note.message for note in notes)
+
+
+@pytest.mark.asyncio
+async def test_waiting_appeal_stays_waiting_while_the_pool_is_short(db):
+    author, commitment, _lost = await _seed(db, pool_members=2)
+    await appeal_commitment(
+        commitment.id,
+        AppealRequest(reason="Please hear this again with new residents"),
+        db=db,
+        current_user=author,
+    )
+
+    result = await retry_waiting_appeals(db)
+
+    assert result == {"seated": 0, "still_waiting": 1}
+    refreshed = await db.get(Commitment, commitment.id)
+    assert refreshed.status == CommitmentStatus.WAITING_FOR_JURORS
+    assert refreshed.voting_ends_at is None
+
+
+@pytest.mark.asyncio
+async def test_moderator_resolves_a_stale_waiting_appeal(db):
+    author, commitment, _lost = await _seed(db, pool_members=2)
+    await appeal_commitment(
+        commitment.id,
+        AppealRequest(reason="Please hear this again with new residents"),
+        db=db,
+        current_user=author,
+    )
+    moderator = _user()
+    moderator.is_moderator = True
+    db.add(moderator)
+    await db.commit()
+
+    # Too early: the seven-day window has not passed.
+    with pytest.raises(HTTPException) as early:
+        await resolve_waiting_commitment(
+            commitment.id, db=db, current_user=moderator
+        )
+    assert early.value.status_code == 409
+
+    refreshed = await db.get(Commitment, commitment.id)
+    refreshed.waiting_for_jurors_since = (
+        datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=8)
+    )
+    await db.commit()
+
+    result = await resolve_waiting_commitment(
+        commitment.id, db=db, current_user=moderator
+    )
+
+    assert result["reason"] == "waiting_for_jurors_timeout"
+    final = await db.get(Commitment, commitment.id)
+    assert final.status == CommitmentStatus.DISPUTED
+    assert final.waiting_for_jurors_since is None
+    assert final.resolved_at is not None
