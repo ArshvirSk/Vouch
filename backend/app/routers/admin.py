@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -90,11 +90,12 @@ async def _void_open_ballots(
     )
     for invite in invites.scalars().all():
         invite.invite_status = "revoked"
-    # A voided ballot earns and loses no reputation. Juror events for these
-    # commitments are removed (the author event, if any, is kept).
+    # A voided ballot earns and loses no reputation. Reputation events are
+    # append-only, so each juror event gets a compensating row instead of
+    # being deleted; recompute_reputation sums both rows to zero.
     for commitment_id in commitment_ids:
-        await db.execute(
-            delete(ReputationEvent).where(
+        originals = (await db.execute(
+            select(ReputationEvent).where(
                 ReputationEvent.commitment_id == commitment_id,
                 ReputationEvent.user_id.in_(juror_ids),
                 ReputationEvent.reason.in_([
@@ -103,7 +104,22 @@ async def _void_open_ballots(
                     ReputationReason.JURY_STAKE_SLASHED,
                 ]),
             )
-        )
+        )).scalars().all()
+        for original in originals:
+            already = await db.execute(
+                select(ReputationEvent.id).where(
+                    ReputationEvent.reverses_event_id == original.id
+                )
+            )
+            if already.first() is not None:
+                continue
+            db.add(ReputationEvent(
+                user_id=original.user_id,
+                delta=-float(original.delta),
+                reason=ReputationReason.VOIDED_BY_MODERATION,
+                commitment_id=original.commitment_id,
+                reverses_event_id=original.id,
+            ))
     return len(votes), commitment_ids
 
 

@@ -54,6 +54,7 @@ from app.routers.admin import BridgingFlagDecision, resolve_bridging_flag
 from app.routers.jury_pool import join_jury_pool
 from app.services.bridging import BridgingOutcome
 from app.services.jury_resolution import resolve_commitment
+from app.services.reputation_service import recompute_reputation
 
 
 @pytest_asyncio.fixture
@@ -315,15 +316,22 @@ async def test_resolution_ignores_voided_votes(db):
 
 
 @pytest.mark.asyncio
-async def test_voiding_a_ballot_removes_its_juror_reputation(db):
+async def test_voiding_a_ballot_appends_reversal_events(db):
     mod, voters, _commitment, result = await _seed(db)
     open_commitment = await _open_commitment_with_vote(db, mod, voters[0])
-    db.add(ReputationEvent(
+    accurate = ReputationEvent(
         user_id=voters[0].id,
         delta=2.0,
         reason=ReputationReason.JURY_ACCURATE,
         commitment_id=open_commitment.id,
-    ))
+    )
+    slashed = ReputationEvent(
+        user_id=voters[0].id,
+        delta=-1.0,
+        reason=ReputationReason.JURY_STAKE_SLASHED,
+        commitment_id=open_commitment.id,
+    )
+    db.add_all([accurate, slashed])
     await db.commit()
 
     await resolve_bridging_flag(
@@ -333,13 +341,34 @@ async def test_voiding_a_ballot_removes_its_juror_reputation(db):
         current_user=mod,
     )
 
-    events = await db.execute(
-        select(ReputationEvent).where(
+    events = (await db.execute(
+        select(ReputationEvent)
+        .where(
             ReputationEvent.commitment_id == open_commitment.id,
             ReputationEvent.user_id == voters[0].id,
         )
-    )
-    assert events.scalars().all() == []
+        .order_by(ReputationEvent.created_at, ReputationEvent.id)
+    )).scalars().all()
+    by_id = {event.id: event for event in events}
+
+    # The two originals are still there, unchanged.
+    assert by_id[accurate.id].delta == 2.0
+    assert by_id[accurate.id].reason == ReputationReason.JURY_ACCURATE
+    assert by_id[slashed.id].delta == -1.0
+
+    reversals = [
+        event for event in events
+        if event.reason == ReputationReason.VOIDED_BY_MODERATION
+    ]
+    assert len(reversals) == 2
+    assert {event.reverses_event_id for event in reversals} == {accurate.id, slashed.id}
+    assert sum(float(event.delta) for event in reversals) == -1.0
+
+    # All four rows net to zero. Decay weighting puts the newer reversal rows
+    # slightly ahead, so the recomputed score is neutral but not exactly 0.
+    assert sum(float(event.delta) for event in events) == 0.0
+    score = await recompute_reputation(db, voters[0].id)
+    assert abs(score) < 0.1
 
 
 @pytest.mark.asyncio

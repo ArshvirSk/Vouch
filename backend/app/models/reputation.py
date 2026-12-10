@@ -14,6 +14,9 @@ class ReputationReason(str, enum.Enum):
     JURY_ACCURATE = "jury_accurate"
     JURY_INACCURATE = "jury_inaccurate"
     JURY_STAKE_SLASHED = "jury_stake_slashed"
+    # Compensating row: negates an earlier event after a moderator voids the
+    # ballot that produced it. Originals are never deleted or updated.
+    VOIDED_BY_MODERATION = "voided_by_moderation"
 
 
 class ReputationEvent(Base):
@@ -38,6 +41,10 @@ class ReputationEvent(Base):
     reason: Mapped[ReputationReason] = mapped_column(Enum(ReputationReason, values_callable=lambda obj: [e.value for e in obj]), nullable=False)
     commitment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("commitments.id"), nullable=True
+    )
+    # Set only on compensating rows. Points at the event this row negates.
+    reverses_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("reputation_events.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
