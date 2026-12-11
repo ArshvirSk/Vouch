@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     # Runtime
     environment: str = "development"
     # Comma-separated browser origins allowed by CORS
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Outbound notification delivery (optional). Resend sends email; a
     # webhook can forward to an automation/WhatsApp provider.
     resend_api_key: str | None = None

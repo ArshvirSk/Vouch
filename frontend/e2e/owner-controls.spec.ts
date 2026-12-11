@@ -91,6 +91,8 @@ test("author can edit and delete an open promise with no evidence or votes", asy
   const del = page.getByRole("button", { name: "Delete" });
   await expect(edit).toBeVisible();
   await expect(del).toBeVisible();
+  await expect(page.getByText("0% weighted complete")).toBeVisible();
+  await expect(page.getByText("NaN% weighted complete")).toHaveCount(0);
   await page.screenshot({ path: "test-results/owner-controls-visible.png", fullPage: true });
 
   // Save updates the page.

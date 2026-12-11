@@ -100,6 +100,13 @@ export function MilestonesPanel({
   const milestones = data?.milestones ?? [];
   if (milestones.length === 0 && !isAuthor) return null;
 
+  // An older or partial response can omit progress. Treat that as no
+  // progress so the card never renders "NaN%".
+  const progress = Number.isFinite(data?.progress)
+    ? Math.min(1, Math.max(0, data!.progress))
+    : 0;
+  const progressPct = Math.round(progress * 100);
+
   return (
     <div className="card" style={{ padding: "18px 20px", marginBottom: "20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
@@ -110,7 +117,7 @@ export function MilestonesPanel({
           </h3>
         </div>
         <span style={{ fontSize: "var(--font-caption)", color: "var(--text-secondary)" }}>
-          {data ? `${Math.round(data.progress * 100)}% weighted complete` : ""}
+          {`${progressPct}% weighted complete`}
         </span>
       </div>
 
@@ -126,7 +133,7 @@ export function MilestonesPanel({
         <div
           style={{
             height: "100%",
-            width: `${Math.round((data?.progress ?? 0) * 100)}%`,
+            width: `${progressPct}%`,
             background: "var(--accent-verified, #22c55e)",
           }}
         />
