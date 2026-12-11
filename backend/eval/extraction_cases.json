@@ -1,0 +1,72 @@
+[
+  {
+    "id": "roads",
+    "text": "We will resurface 14 km of Ward 12 roads by 31 March 2027.",
+    "min_count": 1,
+    "max_count": 1,
+    "must_include": ["road"]
+  },
+  {
+    "id": "toilets",
+    "text": "I promise to build 500 public toilets across the city by December 2027.",
+    "min_count": 1,
+    "max_count": 1,
+    "must_include": ["toilet"]
+  },
+  {
+    "id": "vague",
+    "text": "Our government will reduce air pollution and improve the lives of every citizen.",
+    "min_count": 0,
+    "max_count": 0,
+    "must_include": []
+  },
+  {
+    "id": "fluff",
+    "text": "This project is very important for our future and for the next generation.",
+    "min_count": 0,
+    "max_count": 0,
+    "must_include": []
+  },
+  {
+    "id": "trees_and_clinics",
+    "text": "We will plant 10,000 trees in Ward 7 before June 2027 and open two new health clinics by August 2027.",
+    "min_count": 2,
+    "max_count": 2,
+    "must_include": ["tree", "clinic"]
+  },
+  {
+    "id": "past_event",
+    "text": "The budget was passed last year after a long debate in the assembly.",
+    "min_count": 0,
+    "max_count": 0,
+    "must_include": []
+  },
+  {
+    "id": "water",
+    "text": "I will ensure every household gets piped drinking water within 18 months.",
+    "min_count": 1,
+    "max_count": 1,
+    "must_include": ["water"]
+  },
+  {
+    "id": "streetlights",
+    "text": "We will install 200 LED streetlights on Station Road by 1 November 2026.",
+    "min_count": 1,
+    "max_count": 1,
+    "must_include": ["streetlight"]
+  },
+  {
+    "id": "thanks",
+    "text": "Thank you for your support and for coming out to vote today.",
+    "min_count": 0,
+    "max_count": 0,
+    "must_include": []
+  },
+  {
+    "id": "jobs_and_permits",
+    "text": "Our party will create 50,000 jobs and cut permit approval time to 7 days by 2028.",
+    "min_count": 2,
+    "max_count": 2,
+    "must_include": ["job", "permit"]
+  }
+]

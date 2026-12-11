@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import get_db
@@ -30,6 +31,7 @@ from app.models.vote import Vote
 from app.services.quorum import _draw_from_pool, eligible_pool_rows, quorum_target
 from app.schemas import (
     CommitmentCreate,
+    CommitmentUpdate,
     CommitmentResponse,
     CommitmentListResponse,
     UserPublic,
@@ -355,6 +357,159 @@ async def appeal_commitment(
     response = commitment_to_response(commitment)
     response.vote_count = 0
     return response
+
+
+@router.patch("/{commitment_id}", response_model=CommitmentResponse)
+async def update_commitment(
+    commitment_id: uuid.UUID,
+    req: CommitmentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Edit an open commitment. Author only.
+
+    Blocked once evidence exists, a ballot is cast, or the commitment is
+    anchored, because the content hash would no longer describe what was
+    verified.
+    """
+    loaded = await db.execute(
+        select(Commitment)
+        .where(Commitment.id == commitment_id)
+        .options(
+            selectinload(Commitment.author),
+            selectinload(Commitment.jurors),
+            selectinload(Commitment.evidence),
+            selectinload(Commitment.votes),
+        )
+    )
+    commitment = loaded.scalar_one_or_none()
+    if not commitment:
+        raise HTTPException(status_code=404, detail="Commitment not found")
+    if commitment.author_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the author can edit this commitment",
+        )
+    if commitment.status != CommitmentStatus.OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only an open commitment can be edited",
+        )
+    if commitment.onchain_tx_hash is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An anchored commitment cannot be edited",
+        )
+    if commitment.evidence or commitment.votes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A commitment with evidence or votes cannot be edited",
+        )
+
+    if req.title is not None:
+        commitment.title = req.title.strip()
+    if req.description is not None:
+        commitment.description = req.description
+    if req.measurable_condition is not None:
+        check = check_falsifiability(req.measurable_condition)
+        if not check.is_falsifiable:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Commitment condition is not falsifiable: " + check.reason,
+            )
+        commitment.measurable_condition = req.measurable_condition
+    if req.deadline is not None:
+        deadline = req.deadline
+        if deadline.tzinfo is not None:
+            deadline = deadline.astimezone(timezone.utc).replace(tzinfo=None)
+        if deadline <= datetime.now(timezone.utc).replace(tzinfo=None):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Deadline must be in the future",
+            )
+        commitment.deadline = deadline
+
+    commitment.content_hash = compute_content_hash(
+        commitment.title,
+        commitment.description,
+        commitment.measurable_condition,
+        commitment.deadline,
+    )
+
+    await db.commit()
+    await db.refresh(commitment)
+    return commitment_to_response(commitment, author=current_user)
+
+
+@router.delete("/{commitment_id}", response_model=dict)
+async def delete_commitment(
+    commitment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete an open commitment with no evidence and no votes. Author only.
+
+    This removes the promise and its seats. Anything already judged or
+    anchored must stay for the audit trail.
+    """
+    loaded = await db.execute(
+        select(Commitment)
+        .where(Commitment.id == commitment_id)
+        .options(
+            selectinload(Commitment.jurors),
+            selectinload(Commitment.evidence),
+            selectinload(Commitment.votes),
+        )
+    )
+    commitment = loaded.scalar_one_or_none()
+    if not commitment:
+        raise HTTPException(status_code=404, detail="Commitment not found")
+    if commitment.author_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the author can delete this commitment",
+        )
+    if commitment.status != CommitmentStatus.OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only an open commitment can be deleted",
+        )
+    if commitment.onchain_tx_hash is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An anchored commitment cannot be deleted",
+        )
+    if commitment.evidence or commitment.votes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A commitment with evidence or votes cannot be deleted",
+        )
+
+    from app.models.milestone import Milestone
+    from app.models.notification import Notification
+    from app.models.saved import SavedCommitment
+
+    milestones = (await db.execute(
+        select(func.count()).select_from(Milestone).where(
+            Milestone.commitment_id == commitment.id
+        )
+    )).scalar() or 0
+    if milestones:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Remove the milestones before deleting this commitment",
+        )
+
+    # Rows without a database-level cascade must be removed first.
+    await db.execute(delete(CommitmentJuror).where(CommitmentJuror.commitment_id == commitment.id))
+    await db.execute(delete(JuryPool).where(JuryPool.commitment_id == commitment.id))
+    await db.execute(delete(SavedCommitment).where(SavedCommitment.commitment_id == commitment.id))
+    await db.execute(
+        delete(Notification).where(Notification.link == f"/commitment/{commitment.id}")
+    )
+    await db.delete(commitment)
+    await db.commit()
+    return {"deleted": True, "id": str(commitment_id)}
 
 
 @router.get("/{commitment_id}", response_model=CommitmentResponse)

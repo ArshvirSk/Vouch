@@ -26,10 +26,17 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str | None = None
     whatsapp_api_version: str = "v20.0"
 
-    # Best-effort per-IP rate limiting (single process; use Redis for a
-    # multi-instance deployment).
+    # Per-IP rate limiting. Counters live in memory by default; set
+    # VOUCH_RATE_LIMIT_USE_REDIS=true so every API process shares the same
+    # counters through the Redis instance at redis_url.
     rate_limit_per_minute: int = 120
     auth_rate_limit_per_minute: int = 10
+    rate_limit_use_redis: bool = False
+
+    # Error reporting. Sentry is used only when VOUCH_SENTRY_DSN is set.
+    # Install sentry-sdk to enable it.
+    sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.0
 
     # Local end-to-end escape hatch. Defaults to false and needs an explicit
     # VOUCH_DEV_AUTH=true env flag; it is only honoured when the runtime
@@ -40,6 +47,13 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql+asyncpg://vouch:vouch_dev_password@localhost:5432/vouch"
     database_url_sync: str = "postgresql://vouch:vouch_dev_password@localhost:5432/vouch"
+    # Pool tuning for hosted Postgres (for example Supabase). A pooled
+    # connection that the server closed while idle fails the next request
+    # without pre-ping.
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_recycle_seconds: int = 1800
+    db_pool_pre_ping: bool = True
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"

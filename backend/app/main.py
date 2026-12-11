@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 import asyncio
 import logging
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -16,6 +17,8 @@ from app.tasks.appeals import retry_waiting_appeals
 from app.tasks.anchor_reputation import anchor_reputations
 from app.services.milestone_service import check_milestones
 from app.services.notification_delivery import deliver_pending_notifications
+from app.services.error_reporting import init_error_reporting, report_unhandled
+from app.tasks.run_lock import run_exclusive
 from app.database import AsyncSessionLocal, get_db
 from app.config import ensure_safe_runtime, get_settings
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -38,22 +41,49 @@ async def scheduled_notification_delivery():
 scheduler = AsyncIOScheduler()
 
 
+def _exclusive(name: str, job):
+    """Wrap a job so only one API process runs it (see tasks/run_lock.py)."""
+
+    async def run():
+        await run_exclusive(name, job)
+
+    return run
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown lifecycle — starts the deadline scheduler."""
     settings = get_settings()
     ensure_safe_runtime(settings)
+    init_error_reporting(settings)
 
-    scheduler.add_job(process_deadlines, "interval", minutes=5, id="deadline_worker")
-    scheduler.add_job(select_public_juries, "interval", minutes=15, id="jury_selection")
     scheduler.add_job(
-        retry_waiting_appeals, "interval", minutes=15, id="waiting_appeals"
+        _exclusive("deadline_worker", process_deadlines),
+        "interval", minutes=5, id="deadline_worker",
     )
-    scheduler.add_job(anchor_pending_commitments, "interval", minutes=60, id="anchor_batch")
-    scheduler.add_job(anchor_reputations, "interval", minutes=60, id="anchor_reputation")
-    scheduler.add_job(scheduled_check_milestones, "interval", minutes=30, id="milestone_check")
     scheduler.add_job(
-        scheduled_notification_delivery, "interval", minutes=2, id="notification_delivery"
+        _exclusive("jury_selection", select_public_juries),
+        "interval", minutes=15, id="jury_selection",
+    )
+    scheduler.add_job(
+        _exclusive("waiting_appeals", retry_waiting_appeals),
+        "interval", minutes=15, id="waiting_appeals",
+    )
+    scheduler.add_job(
+        _exclusive("anchor_batch", anchor_pending_commitments),
+        "interval", minutes=60, id="anchor_batch",
+    )
+    scheduler.add_job(
+        _exclusive("anchor_reputation", anchor_reputations),
+        "interval", minutes=60, id="anchor_reputation",
+    )
+    scheduler.add_job(
+        _exclusive("milestone_check", scheduled_check_milestones),
+        "interval", minutes=30, id="milestone_check",
+    )
+    scheduler.add_job(
+        _exclusive("notification_delivery", scheduled_notification_delivery),
+        "interval", minutes=2, id="notification_delivery",
     )
     scheduler.start()
     logger.info("Deadline scheduler started (every 5 minutes)")
@@ -122,3 +152,19 @@ async def health():
 async def ready(db: AsyncSession = Depends(get_db)):
     await db.execute(text("SELECT 1"))
     return {"status": "ready"}
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception(request: Request, exc: Exception):
+    """Log every unhandled error with its request id instead of failing silently."""
+    request_id = getattr(request.state, "request_id", None)
+    report_unhandled(
+        exc,
+        request_id=request_id,
+        method=request.method,
+        path=request.url.path,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "request_id": request_id},
+    )

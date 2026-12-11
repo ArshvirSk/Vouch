@@ -104,6 +104,25 @@ class CommitmentCreate(BaseModel):
         return self
 
 
+class CommitmentUpdate(BaseModel):
+    """Editable fields while a commitment is still open.
+
+    Only the author may edit, and only before evidence or a ballot exists, so
+    the content hash and any on-chain anchor keep their meaning.
+    """
+
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = None
+    measurable_condition: str | None = Field(None, min_length=1)
+    deadline: datetime | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> "CommitmentUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update")
+        return self
+
+
 class CommitmentResponse(BaseModel):
     id: uuid.UUID
     author_id: uuid.UUID
