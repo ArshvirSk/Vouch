@@ -4,7 +4,7 @@
 **Scope:** every HTTP route registered by the FastAPI app and every page route under `frontend/src/app`.  
 **Sources:** `backend/app/main.py`, `backend/app/routers/*.py`, `frontend/src/app/**/page.tsx`.
 
-**Counts:** 57 API endpoints (55 router endpoints plus `/health` and `/ready`) and 14 page routes.
+**Counts:** 59 API endpoints (57 router endpoints plus `/health` and `/ready`) and 14 page routes.
 
 ## Access key
 
@@ -52,6 +52,8 @@ The shared `frontend/src/app/layout.tsx` wraps every page with the app shell, au
 | `POST` | `/commitments` | User | Create a personal, civic, or vendor commitment. Runs the falsifiability check, validates the deadline and jurors, computes the content hash, assigns jurors, and sends invitations. |
 | `GET` | `/commitments` | Public | List and filter commitments by author, status, category, ward, search text, and public flag. Supports `limit` and `offset`. |
 | `GET` | `/commitments/{commitment_id}` | Public | Return one commitment with author, juror count, evidence count, vote count, and civic metadata. |
+| `PATCH` | `/commitments/{commitment_id}` | Owner | Edit title, description, condition, or deadline while the commitment is open and unanchored. Recomputes the content hash. |
+| `DELETE` | `/commitments/{commitment_id}` | Owner | Delete an open commitment with no evidence, votes, or milestones. Removes its seats and saved entries. |
 | `POST` | `/commitments/{commitment_id}/appeal` | Owner | Re-open a disputed verdict for one fresh jury vote. Clears old ballots, sets a new voting window, and notifies seated jurors. |
 
 ### Evidence
@@ -177,7 +179,7 @@ These jobs run on the scheduler in `backend/app/main.py`:
 
 ## Route-level findings
 
-1. **No route for deleting or editing a commitment.** Commitments can be created, appealed, and resolved, but not edited or deleted after creation. This is a product decision, not a broken route.
+1. **Editing and deleting are limited.** `PATCH /commitments/{id}` and `DELETE /commitments/{id}` exist for the author while the commitment is open, unanchored, and has no evidence, votes, or milestones. Anything already judged or anchored stays for the audit trail.
 2. **Hindi and Marathi copy needs native review.** See `TRANSLATION_REVIEW.md`.
 3. **WhatsApp delivery is off by default.** Set the provider and credentials from `backend/.env.example` to enable it.
 4. **License is not selected.** `LICENSE` is a placeholder that blocks reuse until the owner chooses a license.

@@ -21,7 +21,17 @@ Saying you will do something is free; proving it is not. Vouch turns a claim int
 
 ## Screenshots
 
-Not included. The app needs Postgres, Redis, Privy credentials and a deployed contract before every screen has real data; no mocked screens are substituted.
+The screens captured by the Playwright smoke test. They use recorded API fixtures, not a live database, so the layout and locale switching are real but the data is demo data.
+
+| Home (EN, desktop) | Home (EN, mobile) | Home (Hindi, desktop) |
+| --- | --- | --- |
+| ![Home desktop](frontend/e2e/screenshots/desktop-en-home.png) | ![Home mobile](frontend/e2e/screenshots/390-en-home.png) | ![Home Hindi](frontend/e2e/screenshots/desktop-hi-home.png) |
+
+| Commitment detail | Create flow | Moderation queue |
+| --- | --- | --- |
+| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/desktop-en-moderation.png) |
+
+Regenerate them with `cd frontend && npm run test:ui`.
 
 ## Features
 
@@ -29,7 +39,7 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 
 | Area | What it does | Where |
 | --- | --- | --- |
-| Commitments | Create, read and list commitments with states and deadlines | `backend/app/routers/commitments.py` |
+| Commitments | Create, read and list commitments with states and deadlines; the author can edit or delete one while it is open and unjudged | `backend/app/routers/commitments.py` |
 | Milestones | Add, delete, submit and verify milestones per commitment | `backend/app/routers/milestones.py` |
 | Evidence | Submit and list evidence attached to a commitment | `backend/app/routers/evidence.py` |
 | Juries | Ward-bound civic pools, cross-cluster bridging, invite acceptance, one appeal per disputed verdict, slashable reputation bonds | `backend/app/routers/jury_pool.py`, `routers/jury_invite.py`, `services/bridging.py` |
@@ -55,7 +65,8 @@ Not included. The app needs Postgres, Redis, Privy credentials and a deployed co
 - **Reputation bonds are off-chain.** A juror reserves part of their reputation score; an inaccurate ballot writes a negative event. No token or custody is involved.
 - **Product docs are not in the repo.** `docs/` is gitignored upstream, so the PRD/TRD referenced by older documentation will not appear in a clone.
 - The DAO, civic and public-figure modes share the commitment primitive but are less exercised than personal accountability.
-- AI extraction quality is not measured; there is no evaluation set or report committed.
+- Scheduled jobs take a PostgreSQL advisory lock, so only one API process runs each job. Error reporting uses Sentry when `VOUCH_SENTRY_DSN` is set; rate limits move to Redis with `VOUCH_RATE_LIMIT_USE_REDIS=true`.
+- AI extraction quality has a fixed case set (`backend/eval/extraction_cases.json`) and a report script (`backend/scripts/eval_extraction.py`). Re-run it after a prompt or model change; the latest report is not committed.
 
 ## Architecture
 
@@ -126,8 +137,22 @@ python -m venv venv
 source venv/Scripts/activate   # Windows; source venv/bin/activate elsewhere
 pip install -r requirements.txt
 alembic upgrade head
-uvicorn app.main:app --reload  # http://localhost:8000
+uvisor app.main:app --reload  # http://localhost:8000
 ```
+
+### Demo data
+
+Three seed scripts fill a local database with realistic rows:
+
+```bash
+cd backend
+venv/Scripts/python -m scripts.seed_demo_ward        # 15 jurors, 10 civic promises, bridging history
+venv/Scripts/python -m scripts.seed_mumbai           # Mumbai wards and officials
+venv/Scripts/python -m scripts.seed_civic_before_after  # before/after evidence example
+```
+
+Each script prints the handles it created. Sign in as one of them, or use
+`VOUCH_DEV_AUTH=true` with the `X-Dev-User` header.
 
 Frontend:
 
@@ -198,6 +223,8 @@ The API is grouped by router: commitments, milestones, evidence, jury pool, jury
 | --- | --- | --- |
 | POST | `/commitments` | Create a commitment |
 | GET | `/commitments`, `/commitments/{id}` | List and fetch |
+| PATCH | `/commitments/{id}` | Edit an open commitment (author) |
+| DELETE | `/commitments/{id}` | Delete an open commitment (author) |
 | POST | `/commitments/{id}/evidence` | Submit evidence |
 | GET | `/commitments/{id}/evidence` | Evidence list |
 | POST | `/commitments/{id}/jury-pool` | Join a jury, optionally with a reputation stake |
@@ -236,7 +263,7 @@ The commitment/evidence/jury/reputation loop is implemented across API, workers 
 
 ## License
 
-No license file is present in this repository.
+MIT. See [LICENSE](LICENSE).
 
 ---
 
