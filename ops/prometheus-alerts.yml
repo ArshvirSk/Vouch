@@ -1,0 +1,46 @@
+groups:
+  - name: vouch
+    rules:
+      - alert: VouchApiDown
+        expr: up{job="vouch-api"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Vouch API is not answering scrapes
+          description: Check /ready, the database connection and the API logs.
+
+      - alert: VouchHighErrorRate
+        expr: |
+          sum(rate(vouch_http_requests_total{status=~"5.."}[5m]))
+            /
+          clamp_min(sum(rate(vouch_http_requests_total[5m])), 1)
+            > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 2% of API responses are 5xx
+          description: Look for the failing route label and its request id in the logs.
+
+      - alert: VouchSchedulerJobFailing
+        expr: increase(vouch_job_runs_total{result="failure"}[30m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A scheduled job failed
+          description: Check the job label; deadline and jury jobs affect verdicts.
+
+      - alert: VouchRateLimited
+        expr: |
+          sum(rate(vouch_http_requests_total{status="429"}[15m]))
+            /
+          clamp_min(sum(rate(vouch_http_requests_total[15m])), 1)
+            > 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 10% of requests are rate limited
+          description: Check VOUCH_TRUSTED_PROXY_COUNT and whether a client is abusing the API.

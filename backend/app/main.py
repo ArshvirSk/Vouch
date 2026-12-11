@@ -4,7 +4,7 @@ import logging
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -22,6 +22,8 @@ from app.tasks.run_lock import run_exclusive
 from app.database import AsyncSessionLocal, get_db
 from app.config import ensure_safe_runtime, get_settings
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.metrics import MetricsMiddleware
+from app.services import metrics
 from app.middleware.observability import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -45,7 +47,13 @@ def _exclusive(name: str, job):
     """Wrap a job so only one API process runs it (see tasks/run_lock.py)."""
 
     async def run():
-        await run_exclusive(name, job)
+        try:
+            result = await run_exclusive(name, job)
+        except Exception:
+            metrics.record_job(name, False)
+            raise
+        metrics.record_job(name, True)
+        return result
 
     return run
 
@@ -119,6 +127,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(MetricsMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
 # Register routers
@@ -141,6 +150,12 @@ app.include_router(anchor.router)
 app.include_router(bridging.router)
 app.include_router(bridging_metrics.router)
 app.include_router(jury_invite.router)
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+async def metrics_endpoint():
+    """Prometheus text metrics for the uptime monitor and alerts."""
+    return PlainTextResponse(metrics.render())
 
 
 @app.get("/health")
