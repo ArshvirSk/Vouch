@@ -134,7 +134,10 @@
     "history": []
   },
   "/commitments/11111111-1111-4111-8111-111111111111/votes": [],
-  "/sources": { "sources": [], "total": 0 },
+  "/sources": {
+    "sources": [],
+    "total": 0
+  },
   "/contradictions": [],
   "/reports": [
     {
@@ -154,8 +157,14 @@
     "bridging_applied_pct": 58.3,
     "average_ballots_per_juror": 4.2,
     "eligible_jurors_by_ward": [
-      { "ward": "Demo Ward 12", "eligible_jurors": 9 },
-      { "ward": "Ward 5", "eligible_jurors": 4 }
+      {
+        "ward": "Demo Ward 12",
+        "eligible_jurors": 9
+      },
+      {
+        "ward": "Ward 5",
+        "eligible_jurors": 4
+      }
     ]
   },
   "/notifications": [],
@@ -164,7 +173,10 @@
     "area": {
       "ward": "Demo Ward 12",
       "pincodes": [],
-      "center": { "lat": null, "lng": null },
+      "center": {
+        "lat": null,
+        "lng": null
+      },
       "radius_km": 5
     },
     "civic_count": 1,
@@ -174,5 +186,74 @@
     "in_verification_vendor": 0,
     "pins": []
   },
-  "/saved": []
+  "/saved": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "author_id": "22222222-2222-4222-8222-222222222222",
+      "accountable_id": null,
+      "title": "Repair 12 streetlights on Market Road",
+      "description": "Demo Ward 12 civic promise for the UI smoke test.",
+      "measurable_condition": "All 12 streetlights work after dark, checked with geotagged night photos.",
+      "deadline": "2027-01-15T00:00:00",
+      "status": "in_verification",
+      "content_hash": "demo",
+      "created_at": "2026-11-01T00:00:00",
+      "resolved_at": null,
+      "onchain_tx_hash": null,
+      "is_public": true,
+      "jury_pool_size": 5,
+      "category": "civic",
+      "official_name": "Demo Corporator",
+      "official_role": "Ward Corporator",
+      "ward": "Demo Ward 12",
+      "source_type": "crowd",
+      "source_citation": null,
+      "juror_count": 5,
+      "evidence_count": 1,
+      "vote_count": 1,
+      "voided_vote_count": 2,
+      "author": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "handle": "demo_resident",
+        "reputation_score": 42,
+        "current_streak": 2,
+        "created_at": "2026-01-01T00:00:00"
+      }
+    }
+  ],
+  "/users/demo_resident/commitments": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "author_id": "22222222-2222-4222-8222-222222222222",
+      "accountable_id": null,
+      "title": "Repair 12 streetlights on Market Road",
+      "description": "Demo Ward 12 civic promise for the UI smoke test.",
+      "measurable_condition": "All 12 streetlights work after dark, checked with geotagged night photos.",
+      "deadline": "2027-01-15T00:00:00",
+      "status": "in_verification",
+      "content_hash": "demo",
+      "created_at": "2026-11-01T00:00:00",
+      "resolved_at": null,
+      "onchain_tx_hash": null,
+      "is_public": true,
+      "jury_pool_size": 5,
+      "category": "civic",
+      "official_name": "Demo Corporator",
+      "official_role": "Ward Corporator",
+      "ward": "Demo Ward 12",
+      "source_type": "crowd",
+      "source_citation": null,
+      "juror_count": 5,
+      "evidence_count": 1,
+      "vote_count": 1,
+      "voided_vote_count": 2,
+      "author": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "handle": "demo_resident",
+        "reputation_score": 42,
+        "current_streak": 2,
+        "created_at": "2026-01-01T00:00:00"
+      }
+    }
+  ]
 }
