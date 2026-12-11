@@ -100,6 +100,91 @@ jobs:
         run: node scripts/check-no-e2e-auth.mjs
       - run: npm run build
 
+  e2e-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vouch
+          POSTGRES_PASSWORD: vouch
+          POSTGRES_DB: vouch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vouch -d vouch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      VOUCH_DATABASE_URL: postgresql+asyncpg://vouch:vouch@localhost:5432/vouch
+      VOUCH_DATABASE_URL_SYNC: postgresql://vouch:vouch@localhost:5432/vouch
+      VOUCH_SECRET_KEY: ci-only-secret-key-not-used-outside-ci-0000000000
+      VOUCH_CORS_ORIGINS: http://127.0.0.1:3100
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install the API
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Migrate and seed the demo ward
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m scripts.seed_demo_ward
+      - name: Start the API
+        working-directory: backend
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/ready >/dev/null && exit 0
+            sleep 2
+          done
+          echo "API did not become ready" >&2
+          cat "$RUNNER_TEMP/api.log" >&2
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install the web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start the web app
+        working-directory: frontend
+        run: |
+          nohup npm run dev -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/web.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3100/ >/dev/null && exit 0
+            sleep 2
+          done
+          echo "Web app did not become ready" >&2
+          cat "$RUNNER_TEMP/web.log" >&2
+          exit 1
+      - name: Run one real flow against Postgres, the API and the web app
+        working-directory: frontend
+        run: npx playwright test -c playwright.live.config.ts
+      - name: Upload server logs and the browser report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-live-failure
+          path: |
+            ${{ runner.temp }}/api.log
+            ${{ runner.temp }}/web.log
+            frontend/test-results/
+          if-no-files-found: ignore
+
   contracts:
     runs-on: ubuntu-latest
     defaults:

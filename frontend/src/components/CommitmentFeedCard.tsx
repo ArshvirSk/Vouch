@@ -84,6 +84,7 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
         >
           <TypeIcon size={34} />
           <span
+            data-testid="card-type-label"
             style={{
               fontSize: "11px",
               fontWeight: 700,
