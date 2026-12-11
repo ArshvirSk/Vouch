@@ -146,6 +146,30 @@ export async function getCommitment(id: string) {
   return apiFetch<Commitment>(`/commitments/${id}`);
 }
 
+export async function updateCommitment(
+  id: string,
+  data: {
+    title?: string;
+    description?: string | null;
+    measurable_condition?: string;
+    deadline?: string;
+  },
+  token: string
+) {
+  return apiFetch<Commitment>(`/commitments/${id}`, {
+    method: "PATCH",
+    body: data,
+    token,
+  });
+}
+
+export async function deleteCommitment(id: string, token: string) {
+  return apiFetch<{ deleted: boolean; id: string }>(`/commitments/${id}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
 export async function appealCommitment(
   id: string,
   reason: string,

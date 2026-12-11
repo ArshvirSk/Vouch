@@ -20,6 +20,7 @@ import { SaveButton } from "@/components/SaveButton";
 import { AppealBox } from "@/components/AppealBox";
 import { MilestonesPanel } from "@/components/MilestonesPanel";
 import { JuryInviteBanner } from "@/components/JuryInviteBanner";
+import { CommitmentOwnerControls } from "@/components/CommitmentOwnerControls";
 import { useI18n } from "@/lib/i18n";
 import Link from "next/link";
 import { ArrowLeft, Check, X, Scale, ChevronDown, ChevronRight, Paperclip, Globe, Users } from "lucide-react";
@@ -222,6 +223,14 @@ export default function CommitmentDetailPage({
         {commitment.status === "waiting_for_jurors" && (
           <WaitingForJurorsNotice text={t("commitment.waitingForJurors")} />
         )}
+        {user && (
+          <CommitmentOwnerControls
+            commitment={commitment}
+            userId={user.id}
+            token={user.token}
+            onUpdated={setCommitment}
+          />
+        )}
         <CivicDetailPage
           commitment={commitment}
           evidenceList={evidenceList}
@@ -394,6 +403,15 @@ export default function CommitmentDetailPage({
 
       {commitment.status === "waiting_for_jurors" && (
         <WaitingForJurorsNotice text={t("commitment.waitingForJurors")} />
+      )}
+
+      {user && (
+        <CommitmentOwnerControls
+          commitment={commitment}
+          userId={user.id}
+          token={user.token}
+          onUpdated={setCommitment}
+        />
       )}
 
       <AppealBox commitment={commitment} onAppealed={(c) => setCommitment(c)} />
