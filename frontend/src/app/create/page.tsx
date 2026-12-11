@@ -221,6 +221,22 @@ function CreateCommitmentInner() {
         ))}
       </div>
 
+      <h1
+        style={{
+          position: "absolute",
+          width: 1,
+          height: 1,
+          padding: 0,
+          margin: -1,
+          overflow: "hidden",
+          clip: "rect(0, 0, 0, 0)",
+          whiteSpace: "nowrap",
+          border: 0,
+        }}
+      >
+        Create a commitment
+      </h1>
+
       {/* Step: Title */}
       {step === "title" && (
         <div className="animate-in">
@@ -243,6 +259,7 @@ function CreateCommitmentInner() {
           </p>
           <input
             className="input"
+            aria-label="Commitment title"
             placeholder='e.g., "Complete 90 LeetCode problems"'
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -250,6 +267,7 @@ function CreateCommitmentInner() {
           />
           <textarea
             className="input"
+            aria-label="Description"
             placeholder="Add more context (optional)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -280,6 +298,7 @@ function CreateCommitmentInner() {
           </p>
           <textarea
             className="input"
+            aria-label="Verifiable condition"
             placeholder='e.g., "Solve 90 LeetCode problems (verified via profile screenshot) by Oct 1st"'
             value={condition}
             onChange={(e) => setCondition(e.target.value)}
@@ -319,6 +338,7 @@ function CreateCommitmentInner() {
           </p>
           <input
             className="input"
+            aria-label="Deadline"
             type="datetime-local"
             value={deadline}
             onChange={(e) => setDeadline(e.target.value)}
@@ -339,6 +359,7 @@ function CreateCommitmentInner() {
           </p>
           <input
             className="input"
+            aria-label="Official's Vouch handle or name"
             placeholder="Official's Vouch handle (e.g. milind_deora) or full name"
             value={officialName}
             onChange={(e) => setOfficialName(e.target.value)}
@@ -346,6 +367,7 @@ function CreateCommitmentInner() {
           />
           <input
             className="input"
+            aria-label="Official's role"
             placeholder="Role (e.g. Corporator, MLA, Ward officer)"
             value={officialRole}
             onChange={(e) => setOfficialRole(e.target.value)}
@@ -353,6 +375,7 @@ function CreateCommitmentInner() {
           />
           <input
             className="input"
+            aria-label="Ward or constituency"
             placeholder="Ward or constituency (required)"
             value={ward}
             onChange={(e) => setWard(e.target.value)}
@@ -389,6 +412,7 @@ function CreateCommitmentInner() {
           {sourceType === "sourced" && (
             <input
               className="input"
+              aria-label="Source link or citation"
               placeholder="Link or citation for the source (required)"
               value={sourceCitation}
               onChange={(e) => setSourceCitation(e.target.value)}
@@ -409,6 +433,7 @@ function CreateCommitmentInner() {
           </p>
           <input
             className="input"
+            aria-label="Business or contractor name"
             placeholder="Business or contractor name"
             value={officialName}
             onChange={(e) => setOfficialName(e.target.value)}
@@ -416,6 +441,7 @@ function CreateCommitmentInner() {
           />
           <input
             className="input"
+            aria-label="Business role"
             placeholder="Role (e.g. contractor, interior designer)"
             value={officialRole}
             onChange={(e) => setOfficialRole(e.target.value)}
@@ -423,6 +449,7 @@ function CreateCommitmentInner() {
           />
           <input
             className="input"
+            aria-label="Locality or ward"
             placeholder="Locality or ward (optional)"
             value={ward}
             onChange={(e) => setWard(e.target.value)}
@@ -481,6 +508,7 @@ function CreateCommitmentInner() {
               <div style={{ flex: 1, position: "relative" }}>
                 <input
                   className="input"
+                  aria-label={`Juror ${i + 1} handle`}
                   placeholder={`Juror ${i + 1} handle`}
                   value={handle}
                   onFocus={() => setActiveJurorIndex(i)}

@@ -21,7 +21,6 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         appearance: {
           theme: "dark",
           accentColor: "#f97316",
-          logo: "https://vouch.app/logo.png",
         },
       }}
     >

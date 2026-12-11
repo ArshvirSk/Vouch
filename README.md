@@ -29,7 +29,7 @@ The screens captured by the Playwright smoke test. They use recorded API fixture
 
 | Commitment detail | Create flow | Moderation queue |
 | --- | --- | --- |
-| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/desktop-en-moderation.png) |
+| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/review-1280-en-moderation.png) |
 
 Regenerate them with `cd frontend && npm run test:ui`.
 
@@ -238,6 +238,7 @@ The API is grouped by router: commitments, milestones, evidence, jury pool, jury
 | GET | `/users/me/export` | Download the signed-in user's data |
 | DELETE | `/users/me` | Delete the account and erase its identifiers |
 | GET | `/health`, `/ready` | Liveness and database readiness |
+| GET | `/metrics` | Prometheus counters for requests and scheduled jobs |
 
 ## Testing
 
@@ -247,6 +248,10 @@ pytest
 ```
 
 `backend/tests/` covers milestones, milestone persistence, sources, bridging, rate limits, observability, anchor proofs and the on-chain phase; `contracts/` has its own Hardhat test setup (`npm test` or `npx hardhat test`). GitHub Actions applies migrations to a clean Postgres database, runs the backend suite, builds the frontend and runs the Hardhat tests on every push and pull request.
+
+Browser checks live in `frontend/e2e`: layout at three widths and three locales, the signed-in pages, author edit/delete controls, and an accessibility baseline. Run them with `cd frontend && npm run test:ui`.
+
+Monitoring, alert rules and the restore drill are in `OPERATIONS.md`.
 
 ### Local end-to-end
 

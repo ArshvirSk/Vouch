@@ -61,6 +61,10 @@ export function NotificationBell() {
     <div style={{ position: "relative" }}>
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-label="Notifications"
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        title="Notifications"
         style={{
           background: "none",
           border: "none",

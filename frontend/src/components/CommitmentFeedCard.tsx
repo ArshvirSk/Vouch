@@ -72,15 +72,27 @@ export function CommitmentFeedCard({ commitment }: { commitment: Commitment }) {
             borderRadius: "12px",
             flexShrink: 0,
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
+            gap: "8px",
             background:
-              "linear-gradient(135deg, var(--bg-surface-raised), var(--bg-surface))",
+              "linear-gradient(135deg, rgba(var(--accent-primary-rgb, 255, 92, 46), 0.14), var(--bg-surface))",
             border: "1px solid var(--border-subtle)",
             color: "var(--accent-primary)",
           }}
         >
           <TypeIcon size={34} />
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              letterSpacing: "0.6px",
+              textTransform: "uppercase",
+            }}
+          >
+            {typeLabel}
+          </span>
         </div>
 
         {/* Body */}

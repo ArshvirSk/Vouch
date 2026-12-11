@@ -4,7 +4,7 @@
 **Scope:** every HTTP route registered by the FastAPI app and every page route under `frontend/src/app`.  
 **Sources:** `backend/app/main.py`, `backend/app/routers/*.py`, `frontend/src/app/**/page.tsx`.
 
-**Counts:** 61 API endpoints (59 router endpoints plus `/health` and `/ready`) and 14 page routes.
+**Counts:** 62 API endpoints (59 router endpoints plus `/health`, `/ready` and `/metrics`) and 14 page routes.
 
 ## Access key
 
@@ -44,6 +44,7 @@ The shared `frontend/src/app/layout.tsx` wraps every page with the app shell, au
 |---|---|---|---|
 | `GET` | `/health` | Public | Liveness probe. Returns API status and version. |
 | `GET` | `/ready` | Public | Readiness probe. Runs `SELECT 1` against the database and returns ready only when the database responds. |
+| `GET` | `/metrics` | Public | Prometheus counters for HTTP requests and scheduled job runs. |
 
 ### Commitments
 
