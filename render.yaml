@@ -1,0 +1,72 @@
+# Render Blueprint for Vouch.
+#
+# The database is the existing hosted Postgres; the API and web app are two
+# Render services and Redis is provisioned here. Set the values marked
+# sync:false in the Render dashboard before the first deploy.
+services:
+  - type: redis
+    name: vouch-redis
+    plan: starter
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: vouch-api
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: VOUCH_ENVIRONMENT
+        value: production
+      - key: VOUCH_SECRET_KEY
+        generateValue: true
+      - key: VOUCH_DATABASE_URL
+        sync: false
+      - key: VOUCH_DATABASE_URL_SYNC
+        sync: false
+      - key: VOUCH_REDIS_URL
+        fromService:
+          type: redis
+          name: vouch-redis
+          property: connectionString
+      - key: VOUCH_RATE_LIMIT_USE_REDIS
+        value: "true"
+      - key: VOUCH_TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: VOUCH_CORS_ORIGINS
+        sync: false
+      - key: VOUCH_PRIVY_APP_ID
+        sync: false
+      - key: VOUCH_MODERATOR_HANDLES
+        sync: false
+      - key: VOUCH_GEMINI_API_KEY
+        sync: false
+      - key: VOUCH_ENABLE_LLM_CHECK
+        value: "true"
+      - key: VOUCH_PUBLIC_APP_URL
+        sync: false
+      - key: VOUCH_PHONE_ENCRYPTION_KEY
+        generateValue: true
+
+  - type: web
+    name: vouch-web
+    runtime: node
+    plan: starter
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start -- -H 0.0.0.0 -p $PORT
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20.18.0"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_PRIVY_APP_ID
+        sync: false
