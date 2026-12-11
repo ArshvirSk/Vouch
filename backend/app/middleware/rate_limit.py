@@ -22,6 +22,24 @@ logger = logging.getLogger(__name__)
 WINDOW_SECONDS = 60
 
 
+def client_ip(request: Request, trusted_proxy_count: int) -> str:
+    """Return the caller's address, trusting only configured proxies.
+
+    A proxy appends the address it saw to X-Forwarded-For. With one trusted
+    proxy the last entry is the real client; with two, the second-to-last is.
+    Header values are ignored when no proxy is configured, so a client cannot
+    pick its own rate-limit bucket.
+    """
+    host = request.client.host if request.client else "unknown"
+    if trusted_proxy_count <= 0:
+        return host
+    forwarded = request.headers.get("x-forwarded-for", "")
+    parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if len(parts) >= trusted_proxy_count:
+        return parts[-trusted_proxy_count]
+    return host
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(
         self,
@@ -34,6 +52,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         settings = get_settings()
         self.default_limit = default_per_minute or settings.rate_limit_per_minute
         self.auth_limit = auth_per_minute or settings.auth_rate_limit_per_minute
+        self.trusted_proxy_count = settings.trusted_proxy_count
         self._hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 
         self._use_redis = settings.rate_limit_use_redis or redis_client is not None
@@ -96,7 +115,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         bucket, limit = self._limit_for(request.url.path)
-        client = request.client.host if request.client else "unknown"
+        client = client_ip(request, self.trusted_proxy_count)
 
         allowed, retry_after = True, 0
         if self._use_redis and not self._redis_failed:

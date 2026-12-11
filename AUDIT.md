@@ -4,7 +4,7 @@
 **Scope:** every HTTP route registered by the FastAPI app and every page route under `frontend/src/app`.  
 **Sources:** `backend/app/main.py`, `backend/app/routers/*.py`, `frontend/src/app/**/page.tsx`.
 
-**Counts:** 59 API endpoints (57 router endpoints plus `/health` and `/ready`) and 14 page routes.
+**Counts:** 61 API endpoints (59 router endpoints plus `/health` and `/ready`) and 14 page routes.
 
 ## Access key
 
@@ -100,6 +100,8 @@ The shared `frontend/src/app/layout.tsx` wraps every page with the app shell, au
 |---|---|---|---|
 | `GET` | `/users/me` | User | Return the signed-in user's own profile. |
 | `PATCH` | `/users/me` | User | Update the signed-in user's ward. A ward is required to join a ward-bound civic jury. |
+| `GET` | `/users/me/export` | User | Download the signed-in user's profile, promises, votes, evidence and reputation as JSON. |
+| `DELETE` | `/users/me` | User | Delete the account: erase handle, email, phone, wallet and login, revoke open jury seats, void their live ballots and keep public promises without an identity. |
 | `GET` | `/users/search?q=...` | Public | Search handles with a minimum two-character query and return up to five matches. |
 | `GET` | `/users/{handle}` | Public | Return a public profile with commitment, jury, partner, evidence, and reputation statistics. |
 | `GET` | `/users/{handle}/reputation-history` | Public | List reputation events with pagination. |
@@ -182,7 +184,7 @@ These jobs run on the scheduler in `backend/app/main.py`:
 1. **Editing and deleting are limited.** `PATCH /commitments/{id}` and `DELETE /commitments/{id}` exist for the author while the commitment is open, unanchored, and has no evidence, votes, or milestones. Anything already judged or anchored stays for the audit trail.
 2. **Hindi and Marathi copy needs native review.** See `TRANSLATION_REVIEW.md`.
 3. **WhatsApp delivery is off by default.** Set the provider and credentials from `backend/.env.example` to enable it.
-4. **License is not selected.** `LICENSE` is a placeholder that blocks reuse until the owner chooses a license.
+4. **License is MIT.** See `LICENSE`.
 
 ## Verification note
 

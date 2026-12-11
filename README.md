@@ -200,6 +200,8 @@ The API container runs `alembic upgrade head` before starting. Set Privy, Gemini
 | `VOUCH_ENABLE_LLM_CHECK` | Turn the LLM checks on or off |
 | `VOUCH_RATE_LIMIT_PER_MINUTE` | Per-IP default request budget (default 120) |
 | `VOUCH_AUTH_RATE_LIMIT_PER_MINUTE` | Per-IP budget for `/auth` and `/reports` (default 10) |
+| `VOUCH_TRUSTED_PROXY_COUNT` | Reverse proxies that append to `X-Forwarded-For`; set 1 behind one proxy |
+| `VOUCH_PHONE_ENCRYPTION_KEY` | Optional phone-number encryption key; empty derives one from `VOUCH_SECRET_KEY` |
 | `VOUCH_RESEND_API_KEY` | Optional Resend key for notification email |
 | `VOUCH_NOTIFICATION_FROM_EMAIL` | Verified sender for notification email |
 | `VOUCH_NOTIFICATION_WEBHOOK_URL` | Optional webhook for forwarding notifications |
@@ -233,6 +235,8 @@ The API is grouped by router: commitments, milestones, evidence, jury pool, jury
 | POST/GET | `/commitments/{id}/milestones` | Milestone CRUD and submission |
 | POST | `/dao/proposals`, `GET /dao/proposals` | DAO tracking |
 | GET | `/area/activity`, `/area/wards` | Civic views |
+| GET | `/users/me/export` | Download the signed-in user's data |
+| DELETE | `/users/me` | Delete the account and erase its identifiers |
 | GET | `/health`, `/ready` | Liveness and database readiness |
 
 ## Testing

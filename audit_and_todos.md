@@ -22,7 +22,7 @@ Based on the Product Requirements Document (PRD), the platform is currently at P
 - [x] **Deployable artifacts:** non-root backend/frontend Dockerfiles and `docker-compose.prod.yml`, with migrations run before API start.
 - [x] **List bounds:** limit/offset caps on notifications, reputation history, user commitments and verdict history.
 - [x] **Accessibility baseline:** skip link, `main` landmark, labelled search, exposed menu state and focus-visible styles.
-- [~] **License:** `LICENSE` is now an explicit placeholder. The owner must choose a license; no license was selected in code.
+- [x] **License:** MIT, see `LICENSE`.
 
 ### India PRD Gap Closure (2026-12-09)
 - [x] **Bridging verification:** civic verdicts now require support from at least two dissimilar voting clusters. Past ballots build a pairwise agreement matrix (minimum 3 shared ballots), average-linkage clustering groups jurors, cold start falls back to majority, and every civic result is stored in `bridging_results` and served by `GET /commitments/{id}/bridging`. Personal and vendor commitments keep the majority rule.
@@ -31,14 +31,14 @@ Based on the Product Requirements Document (PRD), the platform is currently at P
 - [x] **Hindi and Marathi:** the frontend has an EN/HI/MR locale provider. Shell, home feed, civic/vendor tabs, create flow, commitment page, jury voting, and invite/bridging text are extracted. Machine drafts are listed in `TRANSLATION_REVIEW.md`; user-generated content is not translated.
 - [x] **Cleanup:** removed the stale `check-contradictions` docstring, removed the legacy Supabase `/login` page, added `GET /users/{handle}/partners` plus a real partner list UI, and added a `LICENSE` placeholder.
 - [ ] **Native translation review:** Hindi and Marathi are drafts only.
-- [ ] **License choice:** owner decision; the placeholder grants no rights.
+- [x] **License choice:** MIT.
 
 **Source note:** `vouch-india-prd.md` was not present in the repository during this pass. The task text and the existing audit files were used as the requirement source.
 
 ### Reputation and Moderation (voided votes, quorum loss)
 - **Voided ballots earn no reputation.** Moderation now voids a ballot instead of deleting it. `confirm_sybil` and `suspend_accounts` set `voided_at`, `voided_by` and `void_reason`, revoke the seat, and delete any `jury_accurate`, `jury_inaccurate` or `jury_stake_slashed` events for those jurors on the affected commitments. The affected users' scores are recomputed after the change. Nothing is written for the voided ballot itself; it never reaches a tally.
 - **Quorum loss does not penalize the author.** When voiding or a decline drops a jury below quorum, recovery fills the seats from the pool, then extends the voting window once by `VOUCH_VOTE_WINDOW_HOURS` (default 72) and notifies the author and every seated juror. If the jury is still short after that, the commitment resolves as `disputed` with reason `quorum_lost`. That path writes no `commitment_broken` event and does not reset the author's streak. `recompute_reputation` counts only met, broken and expired commitments in the completion percentage, so a disputed commitment leaves the author's score unchanged. Jurors who voted before the collapse also get no event.
-- **Open question:** a disputed `quorum_lost` verdict can be appealed once, and the appeal reuses the same seats. A jury that lost quorum cannot be repaired by an appeal; the appeal will fail at quorum check or resolve disputed again.
+- **Resolved:** a disputed `quorum_lost` verdict can be appealed once. The appeal revokes the old seats, voids their ballots and draws a fresh jury from the pool; if the pool is too small it waits as `waiting_for_jurors`. Covered by `backend/tests/test_appeals.py`.
 
 ### Bridging Limits
 - **Eligibility does not change the raw majority.** Age, reputation, resolved-vote floors and moderation exclusions remove jurors only from cross-cluster support. Their ballots still count in the underlying met/broken total. A pilot can therefore show `met` while bridging reports cold start or ineligible jurors. That is a majority label, not a verified cross-cluster result.

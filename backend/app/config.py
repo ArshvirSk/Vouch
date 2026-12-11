@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     auth_rate_limit_per_minute: int = 10
     rate_limit_use_redis: bool = False
+    # Number of reverse proxies in front of the API that append to
+    # X-Forwarded-For. 0 trusts the socket address only.
+    trusted_proxy_count: int = 0
 
     # Error reporting. Sentry is used only when VOUCH_SENTRY_DSN is set.
     # Install sentry-sdk to enable it.
@@ -62,6 +65,9 @@ class Settings(BaseSettings):
     secret_key: str = "vouch-dev-secret-key-change-in-production"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 1440  # 24 hours
+    # Optional key for phone-number encryption. When empty, a key is derived
+    # from secret_key. Changing either value makes old numbers unreadable.
+    phone_encryption_key: str = ""
     
     # Supabase (Auth)
     supabase_url: str = ""

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import String, Numeric, text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
+from app.services.field_crypto import EncryptedString
 
 
 class User(Base):
@@ -40,6 +41,9 @@ class User(Base):
     is_suspended: Mapped[bool] = mapped_column(
         default=False, server_default=text("false")
     )
+    # Set when the owner deletes the account. The row stays so public promises
+    # and jury history keep their audit trail, but every identifier is gone.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Phase 3: native on-chain reputation attestation state
     onchain_score: Mapped[float | None] = mapped_column(nullable=True)
@@ -57,7 +61,9 @@ class User(Base):
         String(5), default="en", server_default=text("'en'")
     )
     # E.164 number for WhatsApp delivery, e.g. +919876543210.
-    phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    phone_number: Mapped[str | None] = mapped_column(
+        EncryptedString(255), nullable=True
+    )
     # Explicit consent. No WhatsApp message may send without a recorded opt-in
     # that is newer than the last opt-out.
     whatsapp_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

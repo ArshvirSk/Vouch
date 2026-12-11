@@ -57,6 +57,7 @@ async function apiFetch<T>(endpoint: string, options: ApiOptions = {}): Promise<
     throw new Error(error.detail || `API error: ${res.status}`);
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
@@ -805,6 +806,14 @@ export interface JuryPoolInfo {
 
 export async function getJuryPool(commitmentId: string, token?: string | null) {
   return apiFetch<JuryPoolInfo>(`/commitments/${commitmentId}/jury-pool`, { token });
+}
+
+export async function exportAccount(token: string) {
+  return apiFetch<Record<string, unknown>>("/users/me/export", { token });
+}
+
+export async function deleteAccount(token: string) {
+  return apiFetch<void>("/users/me", { method: "DELETE", token });
 }
 
 export async function updateMe(

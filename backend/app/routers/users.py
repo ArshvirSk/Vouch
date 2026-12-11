@@ -7,18 +7,26 @@ GET /users/{handle}/reputation-history — reputation events list
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, or_, case
+from sqlalchemy import select, func, or_, case, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.auth import get_current_user
 from app.models.user import User
-from app.models.commitment import Commitment, CommitmentStatus, CommitmentJuror
+from app.models.commitment import (
+    Commitment,
+    CommitmentStatus,
+    CommitmentJuror,
+    JuryPool,
+)
 from app.models.evidence import Evidence
 from app.models.vote import Vote, VoteChoice
 from app.models.reputation import ReputationEvent
+from app.models.saved import SavedCommitment
+from app.models.notification import Notification
 from app.schemas import UserPublic, ReputationEventResponse, ReputationHistoryResponse
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -108,6 +116,152 @@ async def whatsapp_opt_out(
     return UserPublic.model_validate(current_user)
 
 
+@router.delete("/me", status_code=204)
+async def delete_me(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete the signed-in account and erase its identifiers.
+
+    Public promises, evidence and votes stay for the audit trail, but the
+    account keeps no handle, email, phone, wallet or login identity. Live
+    jury seats are revoked and their open ballots voided before the account
+    is anonymised, so a deletion cannot silently remove a juror from a
+    running vote.
+    """
+    if current_user.deleted_at is not None:
+        return Response(status_code=204)
+
+    from app.routers.admin import _void_open_ballots
+    from app.services.quorum import ensure_quorum
+
+    voided, affected = await _void_open_ballots(
+        db,
+        {current_user.id},
+        moderator_id=current_user.id,
+        reason="account_deleted",
+    )
+    for commitment_id in affected:
+        commitment = await db.get(Commitment, commitment_id)
+        if commitment is not None:
+            await ensure_quorum(db, commitment)
+
+    await db.execute(delete(SavedCommitment).where(SavedCommitment.user_id == current_user.id))
+    await db.execute(delete(Notification).where(Notification.user_id == current_user.id))
+    await db.execute(delete(JuryPool).where(JuryPool.user_id == current_user.id))
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    current_user.handle = f"deleted_{current_user.id.hex[:12]}"
+    current_user.email = f"deleted+{current_user.id}@deleted.invalid"
+    current_user.privy_id = None
+    current_user.wallet_address = None
+    current_user.phone_number = None
+    current_user.whatsapp_opt_in_at = None
+    current_user.whatsapp_opt_out_at = None
+    current_user.is_suspended = True
+    current_user.deleted_at = now
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/me/export")
+async def export_me(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download everything the signed-in user has stored, as JSON."""
+    commitments = (await db.execute(
+        select(Commitment)
+        .where(or_(
+            Commitment.author_id == current_user.id,
+            Commitment.accountable_id == current_user.id,
+        ))
+        .order_by(Commitment.created_at.desc())
+    )).scalars().all()
+    votes = (await db.execute(
+        select(Vote).where(Vote.juror_id == current_user.id).order_by(Vote.voted_at.desc())
+    )).scalars().all()
+    evidence = (await db.execute(
+        select(Evidence)
+        .where(Evidence.submitter_id == current_user.id)
+        .order_by(Evidence.submitted_at.desc())
+    )).scalars().all()
+    reputation = (await db.execute(
+        select(ReputationEvent)
+        .where(ReputationEvent.user_id == current_user.id)
+        .order_by(ReputationEvent.created_at.desc())
+    )).scalars().all()
+    saved = (await db.execute(
+        select(SavedCommitment.commitment_id).where(
+            SavedCommitment.user_id == current_user.id
+        )
+    )).scalars().all()
+
+    payload = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "user": {
+            "id": str(current_user.id),
+            "handle": current_user.handle,
+            "email": current_user.email,
+            "phone_number": current_user.phone_number,
+            "ward": current_user.ward,
+            "locale": current_user.locale,
+            "preferred_channel": current_user.preferred_channel,
+            "wallet_address": current_user.wallet_address,
+            "reputation_score": float(current_user.reputation_score),
+            "created_at": current_user.created_at.isoformat(),
+        },
+        "commitments": [
+            {
+                "id": str(c.id),
+                "title": c.title,
+                "description": c.description,
+                "measurable_condition": c.measurable_condition,
+                "deadline": c.deadline.isoformat(),
+                "status": getattr(c.status, "value", c.status),
+                "category": getattr(c.category, "value", c.category),
+                "created_at": c.created_at.isoformat(),
+            }
+            for c in commitments
+        ],
+        "votes": [
+            {
+                "id": str(v.id),
+                "commitment_id": str(v.commitment_id),
+                "vote": getattr(v.vote, "value", v.vote),
+                "reason": v.reason,
+                "voted_at": v.voted_at.isoformat(),
+            }
+            for v in votes
+        ],
+        "evidence": [
+            {
+                "id": str(e.id),
+                "commitment_id": str(e.commitment_id),
+                "type": getattr(e.type, "value", e.type),
+                "content": e.content,
+                "submitted_at": e.submitted_at.isoformat(),
+            }
+            for e in evidence
+        ],
+        "reputation_events": [
+            {
+                "id": str(r.id),
+                "delta": float(r.delta),
+                "reason": r.reason.value,
+                "commitment_id": str(r.commitment_id) if r.commitment_id else None,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in reputation
+        ],
+        "saved_commitment_ids": [str(item) for item in saved],
+    }
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": 'attachment; filename="vouch-export.json"'},
+    )
+
+
 @router.get("/search", response_model=list[dict])
 async def search_users(
     q: str,
@@ -119,7 +273,7 @@ async def search_users(
     
     result = await db.execute(
         select(User)
-        .where(User.handle.ilike(f"%{q}%"))
+        .where(User.handle.ilike(f"%{q}%"), User.deleted_at.is_(None))
         .limit(5)
     )
     users = result.scalars().all()

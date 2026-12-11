@@ -13,6 +13,8 @@ import {
   updateMe,
   optInWhatsApp,
   optOutWhatsApp,
+  exportAccount,
+  deleteAccount,
   type UserProfile,
   type ReputationEvent,
   type Commitment,
@@ -35,7 +37,7 @@ export default function ProfilePage({
 }) {
   const { handle } = use(params);
   const { user: authUser } = useAuth();
-  const { user: privyUser, exportWallet, createWallet, ready } = usePrivy();
+  const { user: privyUser, exportWallet, createWallet, ready, logout } = usePrivy();
   const { wallets } = useWallets();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [events, setEvents] = useState<ReputationEvent[]>([]);
@@ -48,6 +50,7 @@ export default function ProfilePage({
   const [wardSaved, setWardSaved] = useState(false);
   const [phoneDraft, setPhoneDraft] = useState("");
   const [consentBusy, setConsentBusy] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState<"export" | "delete" | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -186,6 +189,48 @@ export default function ProfilePage({
       alert(err instanceof Error ? err.message : "Could not save WhatsApp consent");
     } finally {
       setConsentBusy(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    if (!authUser) return;
+    setPrivacyBusy("export");
+    try {
+      const data = await exportAccount(authUser.token);
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "vouch-export.json";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not export your data");
+    } finally {
+      setPrivacyBusy(null);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!authUser) return;
+    const ok = window.confirm(
+      "Delete your account? Your handle, email, phone and wallet are erased, and you are removed from open juries. Your public promises stay on the record without your identity. This cannot be undone."
+    );
+    if (!ok) return;
+    setPrivacyBusy("delete");
+    try {
+      await deleteAccount(authUser.token);
+      try {
+        await logout();
+      } catch {
+        // The account is already gone; clearing the local session is enough.
+      }
+      window.location.href = "/";
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not delete your account");
+      setPrivacyBusy(null);
     }
   };
 
@@ -399,6 +444,47 @@ export default function ProfilePage({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {isOwnProfile && (
+        <div className="card" style={{ padding: "16px 20px", marginBottom: "24px" }}>
+          <div style={{ fontWeight: 600, marginBottom: "4px" }}>Your data</div>
+          <p
+            style={{
+              color: "var(--text-secondary)",
+              fontSize: "var(--font-caption)",
+              margin: "0 0 10px",
+            }}
+          >
+            Download a copy of your profile, promises, votes and evidence, or
+            delete your account. Deletion erases your identity but keeps your
+            public promises for the record.
+          </p>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={handleExportData}
+              disabled={privacyBusy !== null}
+              style={{ fontSize: "var(--font-caption)", padding: "8px 14px" }}
+            >
+              {privacyBusy === "export" ? "Preparing..." : "Download my data"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={handleDeleteAccount}
+              disabled={privacyBusy !== null}
+              style={{
+                fontSize: "var(--font-caption)",
+                padding: "8px 14px",
+                color: "var(--accent-broken)",
+              }}
+            >
+              {privacyBusy === "delete" ? "Deleting..." : "Delete account"}
+            </button>
+          </div>
         </div>
       )}
 
