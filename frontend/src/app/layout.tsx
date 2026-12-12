@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 import { AuthProvider } from "@/lib/auth-context";
@@ -8,10 +8,13 @@ import { AreaProvider } from "@/lib/area-context";
 import { GeoDevStub } from "@/lib/geo-dev-stub";
 import { Web3Providers } from "@/components/Providers";
 
-const inter = Inter({
+// Inter is bundled (SIL Open Font License, see src/app/fonts/OFL.txt) so a
+// build or dev server never has to download a font from Google.
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
   variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -23,7 +26,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
-      <body className="min-h-full flex flex-col" style={{ fontFamily: "'Inter', sans-serif" }}>
+      <body
+        className="min-h-full flex flex-col"
+        style={{ fontFamily: "var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}
+      >
         <GeoDevStub />
         <Web3Providers>
           <AuthProvider>
