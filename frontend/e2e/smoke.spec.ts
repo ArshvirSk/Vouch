@@ -396,3 +396,45 @@ test("a civic commitment with no verdict history renders", async ({ page }) => {
   await expect(page.getByText("Not enough history yet")).toBeVisible();
   await expect(page.getByText(/This page could/)).toHaveCount(0);
 });
+
+test("a crashing page reports itself and shows the error boundary", async ({ page }) => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const reports: Record<string, unknown>[] = [];
+  await mockApi(page);
+
+  // Two snapshots with an unreadable date crash the verdict chart.
+  await page.route(`http://localhost:8000/commitments/${id}/verdict-history`, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        commitment_id: id,
+        juror_count: 2,
+        snapshots: [
+          { id: "a", met: 1, broken: 0, abstain: 0, jurors: 1, event_label: null, event_type: "status", created_at: "not-a-date" },
+          { id: "b", met: 1, broken: 1, abstain: 0, jurors: 2, event_label: "First vote", event_type: "status", created_at: "not-a-date" },
+        ],
+      },
+    })
+  );
+  await page.route("http://localhost:8000/client-errors", (route) => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { received: true, request_id: "report-123" } });
+  });
+
+  await page.goto(`/commitment/${id}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Something went wrong on this page" })
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to the feed" })).toBeVisible();
+  // The shell is still there: the header keeps its links.
+  await expect(page.getByRole("link", { name: "Civic" }).first()).toBeVisible();
+
+  await expect(page.getByTestId("error-reference")).toContainText("report-123");
+  await page.screenshot({ path: "test-results/error-boundary.png", fullPage: true });
+  // Dev mode runs effects twice, so allow more than one report.
+  expect(reports.length).toBeGreaterThan(0);
+  expect(reports[0].page).toBe(`/commitment/${id}`);
+  expect(String(reports[0].message)).toContain("Invalid time value");
+});

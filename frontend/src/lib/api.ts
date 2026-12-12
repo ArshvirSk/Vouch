@@ -2,6 +2,8 @@
  * API client for Vouch FastAPI backend.
  */
 
+import { rememberRequestId } from "./client-error";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 interface ApiOptions {
@@ -51,6 +53,8 @@ async function apiFetch<T>(endpoint: string, options: ApiOptions = {}): Promise<
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
+  // Kept for a crash report, so a browser failure points at a server request.
+  rememberRequestId(res.headers.get("x-request-id"));
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Unknown error" }));

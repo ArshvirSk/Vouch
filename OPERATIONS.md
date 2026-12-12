@@ -11,6 +11,13 @@
 Counters are per process and reset on restart. Point the uptime monitor at
 `/ready` every minute, and scrape `/metrics` every 15–30 seconds.
 
+## Browser crashes
+
+The web app posts a crash to `POST /client-errors` with the page, the message
+and the last API request id. It shows a "Something went wrong" page inside the
+shell, with a reference to quote. Look for `Client crash` in the API log; the
+request id matches the `api_request_id` of the failing call.
+
 ## Alerts
 
 `ops/prometheus-alerts.yml` has four rules: API down, 5xx rate above 2%,

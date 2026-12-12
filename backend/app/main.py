@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app.routers import commitments, evidence, votes, users, admin, notifications, reports, jury_pool, auth, sources, dao, milestones, area, verdict_history, saved, anchor, bridging, bridging_metrics, jury_invite
+from app.routers import commitments, evidence, votes, users, admin, notifications, reports, jury_pool, auth, sources, dao, milestones, area, verdict_history, saved, anchor, bridging, bridging_metrics, jury_invite, client_errors
 from app.jobs.deadline_worker import process_deadlines
 from app.tasks.anchor import anchor_pending_commitments
 from app.tasks.jury_selection import select_public_juries
@@ -150,6 +150,7 @@ app.include_router(anchor.router)
 app.include_router(bridging.router)
 app.include_router(bridging_metrics.router)
 app.include_router(jury_invite.router)
+app.include_router(client_errors.router)
 
 
 @app.get("/metrics", response_class=PlainTextResponse)
