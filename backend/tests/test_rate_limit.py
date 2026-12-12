@@ -13,12 +13,13 @@ from app.middleware.rate_limit import RateLimitMiddleware
 TEST_REDIS_URL = os.environ.get("VOUCH_TEST_REDIS_URL", "redis://localhost:6379/0")
 
 
-def make_client(default_limit: int = 2, auth_limit: int = 1) -> TestClient:
+def make_client(default_limit: int = 2, auth_limit: int = 1, redis_client=None) -> TestClient:
     app = FastAPI()
     app.add_middleware(
         RateLimitMiddleware,
         default_per_minute=default_limit,
         auth_per_minute=auth_limit,
+        redis_client=redis_client,
     )
 
     @app.get("/health")
@@ -58,6 +59,54 @@ def test_health_is_exempt():
     client = make_client(default_limit=1)
     for _ in range(5):
         assert client.get("/health").status_code == 200
+
+
+class FakeRedis:
+    """Async stand-in that fails until `fail` is cleared."""
+
+    def __init__(self) -> None:
+        self.fail = True
+        self.calls = 0
+        self.counts: dict[str, int] = {}
+
+    async def incr(self, key: str) -> int:
+        self.calls += 1
+        if self.fail:
+            raise ConnectionError("redis is down")
+        self.counts[key] = self.counts.get(key, 0) + 1
+        return self.counts[key]
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        return True
+
+    async def ttl(self, key: str) -> int:
+        return 60
+
+
+def test_redis_is_retried_after_the_cooldown(monkeypatch):
+    """A Redis blip must not leave the process on memory limits for good."""
+    from app.middleware import rate_limit
+
+    fake = FakeRedis()
+    clock = [1000.0]
+    # Replace the module's clock so the cooldown can be crossed without a wait.
+    monkeypatch.setattr(
+        rate_limit,
+        "time",
+        SimpleNamespace(monotonic=lambda: clock[0], time=time.time),
+    )
+    client = make_client(default_limit=5, redis_client=fake)
+
+    assert client.get("/things").status_code == 200
+    assert fake.calls == 1  # tried Redis, failed, counted in memory
+
+    assert client.get("/things").status_code == 200
+    assert fake.calls == 1  # still inside the cooldown
+
+    fake.fail = False
+    clock[0] += rate_limit.REDIS_RETRY_SECONDS + 1
+    assert client.get("/things").status_code == 200
+    assert fake.calls == 2  # Redis is used again
 
 
 def _redis_answers(url: str) -> bool:

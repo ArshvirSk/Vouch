@@ -4,7 +4,8 @@ Counters are kept in memory by default (one process). Set
 VOUCH_RATE_LIMIT_USE_REDIS=true to share the counters through Redis, which a
 multi-instance deployment needs so each instance enforces the same limit. If
 Redis cannot serve a request, the middleware falls back to the in-memory window
-and logs the failure once, so a Redis outage cannot take the API down.
+for REDIS_RETRY_SECONDS, then tries Redis again, so a Redis outage cannot take
+the API down and a short blip cannot leave the process on weaker limits.
 """
 
 import logging
@@ -20,6 +21,10 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 WINDOW_SECONDS = 60
+# After a Redis failure, wait this long before trying Redis again. Until then
+# the process counts in memory, so a short outage cannot drop the limit for
+# the rest of the process lifetime.
+REDIS_RETRY_SECONDS = 30
 
 
 def client_ip(request: Request, trusted_proxy_count: int) -> str:
@@ -58,7 +63,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._use_redis = settings.rate_limit_use_redis or redis_client is not None
         self._redis_url = settings.redis_url
         self._redis = redis_client
-        self._redis_failed = False
+        self._redis_retry_at = 0.0
 
     def _limit_for(self, path: str) -> tuple[str, int]:
         if path.startswith("/auth") or path.startswith("/reports"):
@@ -118,11 +123,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client = client_ip(request, self.trusted_proxy_count)
 
         allowed, retry_after = True, 0
-        if self._use_redis and not self._redis_failed:
+        retry_redis = self._use_redis and time.monotonic() >= self._redis_retry_at
+        if retry_redis:
             try:
                 allowed, retry_after = await self._redis_hit(client, bucket, limit)
             except Exception as exc:  # noqa: BLE001 - never fail a request on Redis
-                self._redis_failed = True
+                self._redis_retry_at = time.monotonic() + REDIS_RETRY_SECONDS
                 logger.warning(
                     "Redis rate limiting unavailable, using the in-memory window: %s",
                     exc,
