@@ -59,7 +59,9 @@ test("the live feed shows card labels and opens a commitment", async ({ page }) 
   const title = (await firstCard.locator(".feed-card-title").textContent())?.trim() ?? "";
   expect(title.length).toBeGreaterThan(0);
   await firstCard.click();
-  await expect(page).toHaveURL(/\/commitment\/[0-9a-f-]{36}$/);
+  // The dev server compiles the commitment route on the first visit, which
+  // can take several seconds on a CI runner.
+  await expect(page).toHaveURL(/\/commitment\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByText(title).first()).toBeVisible();
 });
