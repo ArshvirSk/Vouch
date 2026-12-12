@@ -36,8 +36,11 @@ export function VerdictOverTimeChart({ history }: { history: VerdictHistoryData 
   const snapshots = history.snapshots;
   const { series, markers, xTicks } = useMemo(() => {
     const times = snapshots.map((s) => new Date(s.created_at).getTime());
-    const t0 = Math.min(...times);
-    const t1 = Math.max(...times);
+    // An empty list makes Math.min/Math.max return Infinity, and the tick
+    // labels below then throw on an invalid date. The caller shows the
+    // "not enough history" note for that case.
+    const t0 = times.length ? Math.min(...times) : 0;
+    const t1 = times.length ? Math.max(...times) : 0;
     const span = Math.max(t1 - t0, 1);
 
     const x = (iso: string) => PAD.l + ((new Date(iso).getTime() - t0) / span) * iw;
