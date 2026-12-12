@@ -1,5 +1,6 @@
 # FastAPI Backend
-fastapi==0.115.0
+fastapi==0.168.0
+starlette==1.10.0
 uvicorn[standard]==0.30.0
 sqlalchemy[asyncio]==2.0.35
 asyncpg==0.30.0
@@ -11,13 +12,13 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 redis==5.1.0
 httpx==0.29.0
-python-multipart==0.0.12
+python-multipart==0.0.34
 
 # Scheduling (deadline worker, jury selection, batch anchoring)
 APScheduler==3.11.3
 
 # Auth (Privy JWT verification via JWKS)
-PyJWT[crypto]==2.13.0
+PyJWT[crypto]==2.15.1
 
 # AI validation (Gemini structured output) — official SDK
 google-genai==2.22.0
@@ -26,6 +27,6 @@ google-genai==2.22.0
 web3==7.14.0
 
 # Testing
-pytest==8.3.3
-pytest-asyncio==0.24.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
 aiosqlite==0.20.0
