@@ -402,18 +402,11 @@ test("a crashing page reports itself and shows the error boundary", async ({ pag
   const reports: Record<string, unknown>[] = [];
   await mockApi(page);
 
-  // Two snapshots with an unreadable date crash the verdict chart.
+  // A broken API sends no list at all, which throws while the page renders.
   await page.route(`http://localhost:8000/commitments/${id}/verdict-history`, (route) =>
     route.fulfill({
       status: 200,
-      json: {
-        commitment_id: id,
-        juror_count: 2,
-        snapshots: [
-          { id: "a", met: 1, broken: 0, abstain: 0, jurors: 1, event_label: null, event_type: "status", created_at: "not-a-date" },
-          { id: "b", met: 1, broken: 1, abstain: 0, jurors: 2, event_label: "First vote", event_type: "status", created_at: "not-a-date" },
-        ],
-      },
+      json: { commitment_id: id, juror_count: 0, snapshots: null },
     })
   );
   await page.route("http://localhost:8000/client-errors", (route) => {
@@ -436,5 +429,31 @@ test("a crashing page reports itself and shows the error boundary", async ({ pag
   // Dev mode runs effects twice, so allow more than one report.
   expect(reports.length).toBeGreaterThan(0);
   expect(reports[0].page).toBe(`/commitment/${id}`);
-  expect(String(reports[0].message)).toContain("Invalid time value");
+  expect(String(reports[0].message)).toContain("null");
+});
+
+test("snapshots with an unreadable date are skipped, not fatal", async ({ page }) => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  await mockApi(page);
+  await page.route(`http://localhost:8000/commitments/${id}/verdict-history`, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        commitment_id: id,
+        juror_count: 2,
+        snapshots: [
+          { id: "a", met: 1, broken: 0, abstain: 0, jurors: 1, event_label: null, event_type: "status", created_at: "not-a-date" },
+          { id: "b", met: 1, broken: 1, abstain: 0, jurors: 2, event_label: "First vote", event_type: "status", created_at: "also-not-a-date" },
+        ],
+      },
+    })
+  );
+
+  await page.goto(`/commitment/${id}`);
+
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Repair 12 streetlights on Market Road"
+  );
+  await expect(page.getByText("Not enough history yet")).toBeVisible();
+  await expect(page.getByText("Something went wrong on this page")).toHaveCount(0);
 });
