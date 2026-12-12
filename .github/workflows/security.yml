@@ -1,0 +1,100 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Every Monday, 05:17 UTC. New advisories appear without a new commit,
+    # so the weekly run is the one that catches them.
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_LINUX_X64_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  secrets:
+    name: Committed keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gitleaks reads every commit, not just the checkout.
+          fetch-depth: 0
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_LINUX_X64_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan the history for keys and tokens
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --no-banner --redact \
+            --report-format sarif \
+            --report-path "$RUNNER_TEMP/gitleaks.sarif" \
+            --exit-code 1
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: ${{ runner.temp }}/gitleaks.sarif
+          if-no-files-found: ignore
+
+  dependencies:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pip-audit
+        run: pip install pip-audit
+      # The scans only write reports. `ops/audit_gate.py` reads them: a finding
+      # listed in `ops/audit-baseline.json` passes, a new one fails the job.
+      - name: Audit the Python packages
+        working-directory: backend
+        run: |
+          set +e
+          pip-audit -r requirements.txt --progress-spinner off --format json --output "$RUNNER_TEMP/pip-audit.json"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Audit the web app packages
+        run: |
+          set +e
+          cd frontend
+          npm audit --json > "$RUNNER_TEMP/npm-frontend.json"
+      - name: Audit the contract packages
+        run: |
+          set +e
+          cd contracts
+          npm audit --json > "$RUNNER_TEMP/npm-contracts.json"
+      - name: Fail on a new critical finding
+        run: |
+          set -o pipefail
+          python ops/audit_gate.py \
+            --baseline ops/audit-baseline.json \
+            --npm "frontend=$RUNNER_TEMP/npm-frontend.json" \
+            --npm "contracts=$RUNNER_TEMP/npm-contracts.json" \
+            --pip "$RUNNER_TEMP/pip-audit.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the full reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-reports
+          path: |
+            ${{ runner.temp }}/pip-audit.json
+            ${{ runner.temp }}/npm-frontend.json
+            ${{ runner.temp }}/npm-contracts.json
+          if-no-files-found: ignore

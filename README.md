@@ -253,6 +253,15 @@ Browser checks live in `frontend/e2e`: layout at three widths and three locales,
 
 `e2e/live.spec.ts` is the only run without API mocks. It needs Postgres, the API and the web app running, with the demo ward seeded. Use `npx playwright test -c playwright.live.config.ts` in `frontend/`; the `e2e-live` CI job does these steps on every push and pull request. That job starts the API and the web app in the same step as the test, so the servers stay up for the whole run.
 
+### Security scans
+
+`.github/workflows/security.yml` runs on every push to `main`, on every pull request, and every Monday at 05:17 UTC.
+
+- **Committed keys.** gitleaks reads every commit and fails the run when it finds a key or token. The current history is clean.
+- **Known vulnerabilities.** `pip-audit` reads the installed API packages, and `npm audit` reads the web app and contract lock files. The scans only write reports; `ops/audit_gate.py` reads them and fails the job on a finding that is not in `ops/audit-baseline.json`. The full reports are saved as an artifact.
+
+The baseline is the reviewed list of advisories we know about and cannot patch in place yet. Add an id to it only in a pull request that says why the finding is safe; remove ids the gate reports as gone. For Python, any new advisory fails, because `pip-audit` has no severity levels. To rebuild the list after a review, run `python ops/audit_gate.py --baseline ops/audit-baseline.json --npm frontend=<report> --npm contracts=<report> --pip <report> --write-baseline`.
+
 Monitoring, alert rules and the restore drill are in `OPERATIONS.md`.
 
 ### Local end-to-end
