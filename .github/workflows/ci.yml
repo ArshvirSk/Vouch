@@ -87,7 +87,6 @@ jobs:
         working-directory: frontend
     env:
       NEXT_PUBLIC_API_URL: http://localhost:8000
-      NEXT_PUBLIC_PRIVY_APP_ID: cl_ci_placeholder
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
