@@ -368,3 +368,23 @@ test("flagged bridging verdict shows Verified, under review", async ({ page }) =
   await page.goto(`/commitment/${id}`);
   await expect(page.getByText("Verified, under review").first()).toBeVisible();
 });
+
+test("a civic commitment with no verdict history renders", async ({ page }) => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  await mockApi(page);
+  // An empty list once made the chart build its date axis from Infinity, and
+  // the page fell into the error boundary. Keep that from coming back.
+  await page.route(`http://localhost:8000/commitments/${id}/verdict-history`, (route) =>
+    route.fulfill({
+      status: 200,
+      json: { commitment_id: id, juror_count: 0, snapshots: [] },
+    })
+  );
+  await page.goto(`/commitment/${id}`);
+
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Repair 12 streetlights on Market Road"
+  );
+  await expect(page.getByText("Not enough history yet")).toBeVisible();
+  await expect(page.getByText(/This page could/)).toHaveCount(0);
+});
