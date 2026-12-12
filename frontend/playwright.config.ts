@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  // The live spec needs Postgres, the API and the web app; it has its own
+  // config (`playwright.live.config.ts`) and its own CI job.
+  testIgnore: /live\.spec\.ts/,
   timeout: 60_000,
   fullyParallel: false,
   reporter: [["list"]],

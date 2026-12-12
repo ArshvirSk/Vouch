@@ -116,6 +116,10 @@ async function checkOverflow(page: Page, label: string) {
       if (style.display === "none" || style.visibility === "hidden") continue;
       if (node.clientWidth === 0 || node.clientHeight === 0) continue;
       if (node.closest("[aria-hidden='true']")) continue;
+      // A screen-reader-only element is a 1px box with clipped text (the
+      // hidden h1 on /create is one). It holds no visible layout.
+      const box = node.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
       const text = (node.textContent || "").trim().replace(/\s+/g, " ");
       if (!text) continue;
       const clippedX =
@@ -173,6 +177,10 @@ async function checkLayout(page: Page, label: string) {
       if (style.display === "none" || style.visibility === "hidden") continue;
       if (node.clientWidth === 0 || node.clientHeight === 0) continue;
       if (node.closest("[aria-hidden='true']")) continue;
+      // A screen-reader-only element is a 1px box with clipped text (the
+      // hidden h1 on /create is one). It holds no visible layout.
+      const box = node.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
       const text = (node.textContent || "").trim().replace(/\s+/g, " ");
       if (!text) continue;
 
