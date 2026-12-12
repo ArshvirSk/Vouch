@@ -12,8 +12,8 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3100";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: /live\.spec\.ts/,
-  timeout: 60_000,
-  fullyParallel: false,
+  // One browser, one worker: the run seeds nothing and must stay serial.
+  timeout: 90_000,
   workers: 1,
   reporter: [["list"]],
   use: {

@@ -28,8 +28,6 @@ test("the API serves health, readiness and metrics for this run", async ({ reque
 });
 
 test("the live feed shows card labels and opens a commitment", async ({ page }) => {
-  test.setTimeout(90_000);
-
   await page.goto("/");
   await expect(page.getByText("Recent Commitments").first()).toBeVisible();
 

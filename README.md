@@ -251,7 +251,7 @@ pytest
 
 Browser checks live in `frontend/e2e`: layout at three widths and three locales, the signed-in pages, author edit/delete controls, and an accessibility baseline. Run them with `cd frontend && npm run test:ui`.
 
-`e2e/live.spec.ts` is the only run without API mocks. It needs Postgres, the API and the web app running, with the demo ward seeded. Use `npx playwright test -c playwright.live.config.ts` in `frontend/`; the `e2e-live` CI job does these steps on every push and pull request.
+`e2e/live.spec.ts` is the only run without API mocks. It needs Postgres, the API and the web app running, with the demo ward seeded. Use `npx playwright test -c playwright.live.config.ts` in `frontend/`; the `e2e-live` CI job does these steps on every push and pull request. That job starts the API and the web app in the same step as the test, so the servers stay up for the whole run.
 
 Monitoring, alert rules and the restore drill are in `OPERATIONS.md`.
 

@@ -139,17 +139,6 @@ jobs:
         run: |
           alembic upgrade head
           python -m scripts.seed_demo_ward
-      - name: Start the API
-        working-directory: backend
-        run: |
-          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8000/ready >/dev/null && exit 0
-            sleep 2
-          done
-          echo "API did not become ready" >&2
-          cat "$RUNNER_TEMP/api.log" >&2
-          exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -160,20 +149,43 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Start the web app
-        working-directory: frontend
-        run: |
-          nohup npm run dev -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/web.log" 2>&1 &
-          for i in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:3100/ >/dev/null && exit 0
-            sleep 2
-          done
-          echo "Web app did not become ready" >&2
-          cat "$RUNNER_TEMP/web.log" >&2
-          exit 1
+      # The servers and the test share one step on purpose: a background
+      # process from an earlier step can be gone by the time the next step
+      # runs, and then the browser sees a dead URL.
       - name: Run one real flow against Postgres, the API and the web app
         working-directory: frontend
-        run: npx playwright test -c playwright.live.config.ts
+        run: |
+          set -u
+          API_LOG="$RUNNER_TEMP/api.log"
+          WEB_LOG="$RUNNER_TEMP/web.log"
+
+          cleanup() {
+            cat "$API_LOG" 2>/dev/null || true
+            cat "$WEB_LOG" 2>/dev/null || true
+            kill "${API_PID:-}" "${WEB_PID:-}" 2>/dev/null || true
+            pkill -f "uvicorn app.main:app" 2>/dev/null || true
+            pkill -f "next dev" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          (cd ../backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) > "$API_LOG" 2>&1 &
+          API_PID=$!
+          npm run dev -- --hostname 127.0.0.1 --port 3100 > "$WEB_LOG" 2>&1 &
+          WEB_PID=$!
+
+          wait_for() {
+            for _ in $(seq 1 60); do
+              curl -fsS "$1" >/dev/null && return 0
+              sleep 2
+            done
+            echo "$2 did not become ready at $1" >&2
+            exit 1
+          }
+
+          wait_for http://127.0.0.1:8000/ready "API"
+          wait_for http://127.0.0.1:3100/ "web app"
+
+          npx playwright test -c playwright.live.config.ts
       - name: Upload server logs and the browser report
         if: failure()
         uses: actions/upload-artifact@v4
