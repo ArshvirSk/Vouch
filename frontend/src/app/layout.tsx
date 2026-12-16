@@ -18,9 +18,9 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Vouch — Hold Me Accountable",
+  title: "Vouch — Promises, Proven.",
   description:
-    "Decentralized accountability platform. Make commitments, submit evidence, get verified by your peers.",
+    "Promises, Proven. Decentralized accountability platform — make commitments, submit evidence, and get verified by your community.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -4,7 +4,7 @@
 
 <h1 align="center">Vouch</h1>
 
-<p align="center">Commitment → evidence → jury verdict → reputation. An accountability platform where promises are public, evidence is verifiable and reputation is attested on-chain.</p>
+<p align="center"><strong>Promises, Proven.</strong> Commitment → evidence → jury verdict → reputation. An accountability platform where promises are public, evidence is verifiable and reputation is attested on-chain.</p>
 
 <p align="center">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-App_Router-000000?logo=nextdotjs&logoColor=white" />

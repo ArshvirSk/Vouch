@@ -22,7 +22,6 @@ import {
   Bookmark,
   ChevronDown,
   ChevronRight,
-  Star,
   ShieldCheck,
   Vote,
   Plus,
@@ -89,7 +88,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <aside className="sidebar" aria-label="Primary navigation">
         <Link href="/" className="sidebar-brand">
-          Vouch
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/vouch-logo.png"
+            alt="Vouch"
+            className="sidebar-brand-logo"
+          />
         </Link>
 
         {NAV_MAIN.map((item) => (
@@ -128,7 +132,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Promo card — static, not a link */}
         <div className="sidebar-promo">
           <div className="sidebar-promo-icon">
-            <Star size={16} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/vouch-emblem.png"
+              alt=""
+              aria-hidden
+              style={{ width: "18px", height: "18px", objectFit: "contain" }}
+            />
           </div>
           <div className="sidebar-promo-title">
             {t("shell.promoTitle")}
@@ -164,7 +174,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             style={{ display: "none" }}
             data-mobile-brand
           >
-            Vouch
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/vouch-logo.png"
+              alt="Vouch"
+              className="mobile-brand-logo"
+            />
           </Link>
 
           <div className="topbar-search">

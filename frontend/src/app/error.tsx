@@ -32,6 +32,12 @@ export default function ErrorPage({
 
   return (
     <div style={{ maxWidth: 620, margin: "48px auto", padding: "0 20px" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/vouch-emblem.png"
+        alt="Vouch"
+        style={{ width: 42, height: 42, objectFit: "contain", marginBottom: 16 }}
+      />
       <h1 style={{ fontSize: "var(--font-title)", fontWeight: 700, marginBottom: 8 }}>
         Something went wrong on this page
       </h1>
