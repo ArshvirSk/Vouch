@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { getUserProfile, getAreaActivity } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useI18n } from "@/lib/i18n";
 import { VouchMap } from "@/components/VouchMap";
 import {
   PILOT_WARDS,
@@ -38,6 +39,7 @@ const REFRESH_MS = 60_000;
 
 export function HomeRightRail() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const { area, deviceLocation, setWard, requestLocation, geoStatus, ready: areaReady } = useSelectedArea();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [stats, setStats] = useState({
@@ -129,7 +131,7 @@ export function HomeRightRail() {
       {/* ── Quick Create ── */}
       <section className="card" style={{ padding: "18px" }}>
         <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 700, margin: 0 }}>
-          Quick Create
+          {t("rail.quickCreate")}
         </h3>
         <p
           style={{
@@ -138,21 +140,21 @@ export function HomeRightRail() {
             margin: "2px 0 14px",
           }}
         >
-          Log a new commitment
+          {t("rail.quickCreateSub")}
         </p>
 
         {[
           {
             href: "/create?type=civic",
             icon: Landmark,
-            title: "Civic promise",
-            sub: "Add a promise by a public representative",
+            title: t("rail.civicPromise"),
+            sub: t("rail.civicPromiseSub"),
           },
           {
             href: "/create?type=vendor",
             icon: Briefcase,
-            title: "Vendor commitment",
-            sub: "Add a service or project commitment",
+            title: t("rail.vendorCommitment"),
+            sub: t("rail.vendorCommitmentSub"),
           },
         ].map(({ href, icon: Icon, title, sub }) => (
           <Link
@@ -227,7 +229,7 @@ export function HomeRightRail() {
           }}
         >
           <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 700, margin: 0 }}>
-            Your Impact
+            {t("rail.yourImpact")}
           </h3>
           {user && (
             <Link
@@ -239,17 +241,17 @@ export function HomeRightRail() {
                 fontWeight: 600,
               }}
             >
-              View profile →
+              {t("rail.viewProfile")} →
             </Link>
           )}
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
           {[
-            { icon: ClipboardList, value: stats.contributions, label: "Contributions" },
-            { icon: Vote, value: stats.jurorVotes, label: "Juror votes" },
-            { icon: BarChart3, value: stats.promisesTracked, label: "Promises tracked" },
-            { icon: Star, value: stats.reputation, label: "Reputation score" },
+            { icon: ClipboardList, value: stats.contributions, label: t("rail.contributions") },
+            { icon: Vote, value: stats.jurorVotes, label: t("rail.jurorVotes") },
+            { icon: BarChart3, value: stats.promisesTracked, label: t("rail.promisesTracked") },
+            { icon: Star, value: stats.reputation, label: t("rail.reputationScore") },
           ].map(({ icon: Icon, value, label }) => (
             <div
               key={label}
@@ -281,7 +283,7 @@ export function HomeRightRail() {
           }}
         >
           <h3 style={{ fontSize: "var(--font-subtitle)", fontWeight: 700, margin: 0 }}>
-            Active in Your Area
+            {t("rail.activeInArea")}
           </h3>
           <a
             href="#"
@@ -296,7 +298,7 @@ export function HomeRightRail() {
               fontWeight: 600,
             }}
           >
-            Change
+            {t("rail.change")}
           </a>
         </div>
         <div
@@ -368,7 +370,7 @@ export function HomeRightRail() {
                     opacity: geoStatus === "locating" ? 0.6 : 1,
                   }}
                 >
-                  <LocateFixed size={14} /> Use my location
+                  <LocateFixed size={14} /> {t("rail.useLocation")}
                 </button>
               )}
               {PILOT_WARDS.map((w) => {
@@ -432,9 +434,9 @@ export function HomeRightRail() {
         {/* Area stat row — real ward-scoped counts from /area/activity */}
         <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
           {[
-            { value: areaData?.civic ?? "–", label: "Civic promises" },
-            { value: areaData?.vendor ?? "–", label: "Vendors" },
-            { value: areaData?.inVerification ?? "–", label: "In verification" },
+            { value: areaData?.civic ?? "–", label: t("rail.civicPromises") },
+            { value: areaData?.vendor ?? "–", label: t("rail.vendors") },
+            { value: areaData?.inVerification ?? "–", label: t("rail.inVerification") },
           ].map(({ value, label }) => (
             <div
               key={label}

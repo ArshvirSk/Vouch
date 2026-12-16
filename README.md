@@ -1,4 +1,6 @@
-<!-- Banner: add docs/banner.png here -->
+<p align="center">
+  <img src="assets/banner.png" alt="Vouch — Commitment, Evidence, Jury Verdict, On-Chain Reputation" width="100%" />
+</p>
 
 <h1 align="center">Vouch</h1>
 
@@ -29,7 +31,7 @@ The screens captured by the Playwright smoke test. They use recorded API fixture
 
 | Commitment detail | Create flow | Moderation queue |
 | --- | --- | --- |
-| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/review-1280-en-moderation.png) |
+| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/mod-1280-en-moderation-moderator.png) |
 
 Regenerate them with `cd frontend && npm run test:ui`.
 
@@ -137,7 +139,7 @@ python -m venv venv
 source venv/Scripts/activate   # Windows; source venv/bin/activate elsewhere
 pip install -r requirements.txt
 alembic upgrade head
-uvisor app.main:app --reload  # http://localhost:8000
+uvicorn app.main:app --reload  # http://localhost:8000
 ```
 
 ### Demo data

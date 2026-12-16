@@ -244,7 +244,17 @@ test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
 
       await page.goto("/");
       await expect(page.getByText(copy.recent).first()).toBeVisible();
-      await page.screenshot({ path: path.join(SHOTS, `${prefix}-home.png`), fullPage: true });
+      await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+      await page
+        .locator(".leaflet-tile-loaded")
+        .first()
+        .waitFor({ state: "attached", timeout: 4000 })
+        .catch(() => {});
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: path.join(SHOTS, `${prefix}-home.png`),
+        fullPage: viewport.name === "desktop",
+      });
       localeReport.home = await checkLayout(page, `${prefix}-home`);
 
       await page.goto("/create");
