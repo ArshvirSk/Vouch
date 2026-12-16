@@ -167,6 +167,7 @@
       }
     ]
   },
+  "/admin/commitments/waiting": [],
   "/notifications": [],
   "/area/wards": [],
   "/area/activity": {

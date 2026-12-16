@@ -9,15 +9,17 @@
 
 import { useRouter } from "next/navigation";
 import { Landmark, Briefcase, MapPin } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 const FILTERS = [
-  { key: "civic", label: "Civic", icon: Landmark, style: "filled" as const },
-  { key: "vendor", label: "Vendors", icon: Briefcase, style: "outline" as const },
-  { key: "nearby", label: "Nearby", icon: MapPin, style: "outline" as const },
+  { key: "civic", labelKey: "hero.civic" as const, icon: Landmark, style: "filled" as const },
+  { key: "vendor", labelKey: "hero.vendors" as const, icon: Briefcase, style: "outline" as const },
+  { key: "nearby", labelKey: "hero.nearby" as const, icon: MapPin, style: "outline" as const },
 ];
 
 export function HeroBanner() {
   const router = useRouter();
+  const { t } = useI18n();
 
   return (
     <div style={{ position: "relative", marginBottom: "28px" }}>
@@ -98,7 +100,7 @@ export function HeroBanner() {
             textTransform: "uppercase",
           }}
         >
-          Local promises. Real impact.
+          {t("hero.eyebrow")}
         </span>
 
         <h1
@@ -110,8 +112,8 @@ export function HeroBanner() {
             letterSpacing: "-0.5px",
           }}
         >
-          Hold people to their{" "}
-          <span style={{ color: "var(--accent-primary)" }}>word.</span>
+          {t("hero.headlineLead")}
+          <span style={{ color: "var(--accent-primary)" }}>{t("hero.headlineAccent")}</span>
         </h1>
 
         <p
@@ -123,13 +125,12 @@ export function HeroBanner() {
             maxWidth: "400px",
           }}
         >
-          Track civic commitments, verify vendor work, and build a more
-          accountable India.
+          {t("hero.sub")}
         </p>
 
         {/* Feed filter pills */}
         <div className="hero-filters" style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-          {FILTERS.map(({ key, label, icon: Icon, style }) => (
+          {FILTERS.map(({ key, labelKey, icon: Icon, style }) => (
             <button
               key={key}
               onClick={() =>
@@ -172,7 +173,7 @@ export function HeroBanner() {
               }}
             >
               <Icon size={14} />
-              {label}
+              {t(labelKey)}
             </button>
           ))}
         </div>

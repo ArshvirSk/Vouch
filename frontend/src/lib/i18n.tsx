@@ -143,6 +143,18 @@ const en = {
   "rail.civicPromises": "Civic promises",
   "rail.vendors": "Vendors",
   "rail.inVerification": "In verification",
+  "hero.eyebrow": "Local promises. Real impact.",
+  "hero.headlineLead": "Hold people to their ",
+  "hero.headlineAccent": "word.",
+  "hero.sub": "Track civic commitments, verify vendor work, and build a more accountable India.",
+  "hero.civic": "Civic",
+  "hero.vendors": "Vendors",
+  "hero.nearby": "Nearby",
+  "location.title": "See what's active in your ward",
+  "location.sub": "Vouch shows civic promises and vendor commitments near you — allow location to see what's active in your ward.",
+  "location.locating": "Locating…",
+  "location.allow": "Allow location",
+  "location.notNow": "Not now",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -277,6 +289,18 @@ const hi: Dictionary = {
   "rail.civicPromises": "नागरिक वादे",
   "rail.vendors": "विक्रेता",
   "rail.inVerification": "सत्यापन में",
+  "hero.eyebrow": "स्थानीय वादे। वास्तविक असर।",
+  "hero.headlineLead": "लोगों को उनके ",
+  "hero.headlineAccent": "शब्दों पर कायम रखें।",
+  "hero.sub": "नागरिक वादों को ट्रैक करें, विक्रेता के काम को सत्यापित करें, और अधिक जवाबदेह भारत बनाएं।",
+  "hero.civic": "नागरिक",
+  "hero.vendors": "विक्रेता",
+  "hero.nearby": "आस-पास",
+  "location.title": "अपने वार्ड में सक्रिय वादे देखें",
+  "location.sub": "Vouch आपके आस-पास के नागरिक वादे और विक्रेता प्रतिबद्धताएं दिखाता है — अपने वार्ड की गतिविधि देखने के लिए स्थान की अनुमति दें।",
+  "location.locating": "स्थान खोज रहे हैं…",
+  "location.allow": "स्थान अनुमति दें",
+  "location.notNow": "अभी नहीं",
 };
 
 const mr: Dictionary = {
@@ -408,6 +432,18 @@ const mr: Dictionary = {
   "rail.civicPromises": "नागरी वचने",
   "rail.vendors": "विक्रेते",
   "rail.inVerification": "पडताळणीत",
+  "hero.eyebrow": "स्थानिक वचने. वास्तविक परिणाम.",
+  "hero.headlineLead": "लोकांना त्यांच्या ",
+  "hero.headlineAccent": "शब्दावर जबाबदार धरा.",
+  "hero.sub": "नागरी वचने ट्रॅक करा, विक्रेत्यांचे काम पडताळा, आणि अधिक जबाबदार भारत घडवा.",
+  "hero.civic": "नागरी",
+  "hero.vendors": "विक्रेते",
+  "hero.nearby": "जवळपास",
+  "location.title": "तुमच्या प्रभागात काय सक्रिय आहे ते पहा",
+  "location.sub": "Vouch तुमच्या जवळची नागरी वचने आणि विक्रेता प्रतिबद्धता दाखवते — तुमच्या प्रभागातील घडामोडी पाहण्यासाठी स्थानाची परवानगी द्या.",
+  "location.locating": "स्थान शोधत आहे…",
+  "location.allow": "स्थानास परवानगी द्या",
+  "location.notNow": "आत्ता नको",
 };
 
 const dictionaries: Record<Locale, Dictionary> = { en, hi, mr };

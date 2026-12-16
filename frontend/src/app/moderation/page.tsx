@@ -67,7 +67,8 @@ export default function ModerationPage() {
       setMetrics(null);
     }
     try {
-      setWaiting(await listWaitingCommitments(user.token));
+      const waitingData = await listWaitingCommitments(user.token);
+      setWaiting(Array.isArray(waitingData) ? waitingData : []);
     } catch {
       setWaiting([]);
     }
