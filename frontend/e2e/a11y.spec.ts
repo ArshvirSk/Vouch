@@ -82,7 +82,8 @@ async function audit(page: Page): Promise<string[]> {
 }
 
 const PAGES = [
-  { name: "home", url: "/" },
+  { name: "landing", url: "/" },
+  { name: "home", url: "/feed" },
   { name: "explore", url: "/explore" },
   { name: "create", url: "/create" },
   { name: "commitment", url: `/commitment/${ID}` },
@@ -105,7 +106,7 @@ test("public pages pass the accessibility baseline", async ({ page }) => {
 
 test("the announcement image and card markers are not empty", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/feed");
   await expect(page.getByText("Recent Commitments").first()).toBeVisible();
 
   await page.screenshot({ path: "test-results/feed-card.png", fullPage: true });

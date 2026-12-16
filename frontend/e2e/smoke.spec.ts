@@ -242,7 +242,7 @@ test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
       const localeReport: Record<string, unknown> = {};
       const prefix = `${viewport.name}-${locale}`;
 
-      await page.goto("/");
+      await page.goto("/feed");
       await expect(page.getByText(copy.recent).first()).toBeVisible();
       await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
       await page
@@ -466,4 +466,27 @@ test("snapshots with an unreadable date are skipped, not fatal", async ({ page }
   );
   await expect(page.getByText("Not enough history yet")).toBeVisible();
   await expect(page.getByText("Something went wrong on this page")).toHaveCount(0);
+});
+
+test("landing page renders cleanly at 1440px (normal and full page)", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Promises, Proven.").first()).toBeVisible();
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(200);
+
+  await page.screenshot({
+    path: path.join(SHOTS, "landing-1440-normal.png"),
+    fullPage: false,
+  });
+  await page.screenshot({
+    path: path.join(SHOTS, "landing-1440-full.png"),
+    fullPage: true,
+  });
+
+  const issues = await checkLayout(page, "landing-1440");
+  expect(issues, "landing-1440 layout").toEqual([]);
+  await context.close();
 });

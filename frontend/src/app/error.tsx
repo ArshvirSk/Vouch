@@ -58,7 +58,7 @@ export default function ErrorPage({
         <button type="button" className="btn btn-primary" onClick={() => reset()}>
           Try again
         </button>
-        <Link href="/" className="btn btn-outline" style={{ textDecoration: "none" }}>
+        <Link href="/feed" className="btn btn-outline" style={{ textDecoration: "none" }}>
           Back to the feed
         </Link>
       </div>

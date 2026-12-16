@@ -91,7 +91,7 @@ export function CivicDetailPage({
       {/* ── Main column ──────────────────────────────────────────── */}
       <div className="civic-detail-main" style={{ flex: "1 1 0%", minWidth: 0 }}>
         <Link
-          href="/"
+          href="/feed"
           style={{
             color: "var(--text-secondary)",
             textDecoration: "none",

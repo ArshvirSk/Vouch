@@ -25,9 +25,9 @@ Saying you will do something is free; proving it is not. Vouch turns a claim int
 
 The screens captured by the Playwright smoke test. They use recorded API fixtures, not a live database, so the layout and locale switching are real but the data is demo data.
 
-| Home (EN, desktop) | Home (EN, mobile) | Home (Hindi, desktop) |
+| Landing (EN, 1440px) | Home feed (EN, desktop) | Home feed (EN, mobile) |
 | --- | --- | --- |
-| ![Home desktop](frontend/e2e/screenshots/desktop-en-home.png) | ![Home mobile](frontend/e2e/screenshots/390-en-home.png) | ![Home Hindi](frontend/e2e/screenshots/desktop-hi-home.png) |
+| ![Landing](frontend/e2e/screenshots/landing-1440-normal.png) | ![Home desktop](frontend/e2e/screenshots/desktop-en-home.png) | ![Home mobile](frontend/e2e/screenshots/390-en-home.png) |
 
 | Commitment detail | Create flow | Moderation queue |
 | --- | --- | --- |

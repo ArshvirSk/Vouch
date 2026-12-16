@@ -40,7 +40,7 @@ type NavItem = {
 import { NotificationBell } from "./NotificationBell";
 
 const NAV_MAIN: NavItem[] = [
-  { href: "/", labelKey: "shell.home", icon: Home, exact: true },
+  { href: "/feed", labelKey: "shell.home", icon: Home, exact: true },
   { href: "/civic", labelKey: "shell.civic", icon: Landmark, chevron: true },
   { href: "/vendors", labelKey: "shell.vendors", icon: Briefcase, chevron: true },
   { href: "/nearby", labelKey: "shell.nearby", icon: MapPin },
@@ -80,6 +80,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname.startsWith(href);
+
+  // Public marketing landing page owns its own full-bleed layout and navbar.
+  if (pathname === "/") {
+    return <>{children}</>;
+  }
 
   return (
     <div className="shell">

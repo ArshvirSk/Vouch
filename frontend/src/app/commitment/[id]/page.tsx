@@ -251,7 +251,7 @@ export default function CommitmentDetailPage({
     >
       {/* Back link */}
       <Link
-        href="/"
+        href="/feed"
         style={{
           color: "var(--text-secondary)",
           textDecoration: "none",
