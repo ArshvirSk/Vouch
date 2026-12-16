@@ -44,7 +44,7 @@ test("my commitments and saved render for a signed-in user at desktop and 390", 
   test.setTimeout(120_000);
 
   for (const viewport of [
-    { name: "desktop", width: 1280, height: 900 },
+    { name: "desktop", width: 1440, height: 900 },
     { name: "390", width: 390, height: 844 },
   ]) {
     const { context, page } = await signedInPage(browser, viewport.width, viewport.height);

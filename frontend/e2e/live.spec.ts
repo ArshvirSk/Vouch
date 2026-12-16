@@ -42,7 +42,7 @@ test("the live feed shows card labels and opens a commitment", async ({ page }) 
   }
 
   // Desktop.
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: "test-results/live-feed-desktop.png", fullPage: true });
 
   // Mobile: the same labels must stay visible and the page must not scroll sideways.
@@ -54,7 +54,7 @@ test("the live feed shows card labels and opens a commitment", async ({ page }) 
   expect(overflows).toBe(false);
   await page.screenshot({ path: "test-results/live-feed-mobile.png", fullPage: true });
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   const firstCard = page.locator("a[href^='/commitment/']").first();
   const title = (await firstCard.locator(".feed-card-title").textContent())?.trim() ?? "";
   expect(title.length).toBeGreaterThan(0);

@@ -63,7 +63,7 @@ const TRANSLATIONS = {
 type Locale = keyof typeof TRANSLATIONS;
 
 const VIEWPORTS = [
-  { name: "desktop", width: 1280, height: 900 },
+  { name: "desktop", width: 1440, height: 900 },
   { name: "360", width: 360, height: 740 },
   { name: "390", width: 390, height: 844 },
 ] as const;
@@ -292,11 +292,11 @@ test("smoke en/hi/mr at desktop and mobile widths", async ({ browser }) => {
 });
 
 const REVIEW_VIEWPORTS = [
-  { name: "1280", width: 1280, height: 900 },
+  { name: "1440", width: 1440, height: 900 },
   { name: "390", width: 390, height: 844 },
 ] as const;
 
-test("voided vote and moderation page at 1280 and 390 in en/hi/mr", async ({ browser }) => {
+test("voided vote and moderation page at 1440 and 390 in en/hi/mr", async ({ browser }) => {
   test.setTimeout(240_000);
   for (const viewport of REVIEW_VIEWPORTS) {
     for (const locale of ["en", "hi", "mr"] as Locale[]) {
@@ -327,11 +327,11 @@ test("voided vote and moderation page at 1280 and 390 in en/hi/mr", async ({ bro
 });
 
 const MODERATOR_VIEWPORTS = [
-  { name: "mod-1280", width: 1280, height: 900 },
+  { name: "mod-1440", width: 1440, height: 900 },
   { name: "mod-390", width: 390, height: 844 },
 ] as const;
 
-test("moderator session shows metrics and flag controls at 1280 and 390", async ({ browser }) => {
+test("moderator session shows metrics and flag controls at 1440 and 390", async ({ browser }) => {
   test.setTimeout(240_000);
   const report: Record<string, string[]> = {};
 

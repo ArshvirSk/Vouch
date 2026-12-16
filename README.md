@@ -31,7 +31,7 @@ The screens captured by the Playwright smoke test. They use recorded API fixture
 
 | Commitment detail | Create flow | Moderation queue |
 | --- | --- | --- |
-| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/mod-1280-en-moderation-moderator.png) |
+| ![Commitment](frontend/e2e/screenshots/desktop-en-commitment.png) | ![Create](frontend/e2e/screenshots/desktop-en-create.png) | ![Moderation](frontend/e2e/screenshots/mod-1440-en-moderation-moderator.png) |
 
 Regenerate them with `cd frontend && npm run test:ui`.
 

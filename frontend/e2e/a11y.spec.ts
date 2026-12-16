@@ -93,7 +93,7 @@ test("public pages pass the accessibility baseline", async ({ page }) => {
   test.setTimeout(120_000);
   await mockApi(page);
 
-  for (const width of [1280, 390]) {
+  for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     for (const entry of PAGES) {
       await page.goto(entry.url);
